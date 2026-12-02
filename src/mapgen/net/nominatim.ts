@@ -24,13 +24,14 @@ export async function searchPlaces(q: string, o: { cache?: KVCache; headers?: Re
   const res = await (o.fetchImpl ?? fetch)(url, { headers: { Accept: "application/json", ...o.headers } });
   if (!res.ok) throw new Error(`Search failed (HTTP ${res.status})`);
   const raw = (await res.json()) as { name?: string; display_name: string; lat: string; lon: string; type?: string }[];
+  const seen = new Set<string>();
   const places = raw.map((r) => ({
     name: r.name || r.display_name.split(",")[0]!,
     displayName: r.display_name,
     lat: Number(r.lat),
     lon: Number(r.lon),
     type: r.type ?? "",
-  }));
+  })).filter((p) => !seen.has(p.displayName) && !!seen.add(p.displayName)); // OSM splits streets into many ways
   await o.cache?.set(key, JSON.stringify(places)).catch(() => undefined);
   return places;
 }

@@ -1,5 +1,5 @@
 import {
-  AmbientLight, Color, DirectionalLight, Fog, HemisphereLight, PCFSoftShadowMap, Scene, WebGLRenderer, type Object3D,
+  AmbientLight, Color, DirectionalLight, Fog, HemisphereLight, PCFShadowMap, Scene, WebGLRenderer, type Object3D,
 } from "three";
 import { CameraRig } from "./cameraRig";
 
@@ -17,7 +17,7 @@ export class Stage {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.shadowMap.type = PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new Color(SKY);

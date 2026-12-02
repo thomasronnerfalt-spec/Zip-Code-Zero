@@ -5,8 +5,8 @@ import type { KVCache } from "./cache";
 export const OVERPASS_MIRRORS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
 ];
 
 /** Round the centre so re-playing "the same place" hits the same cache key (~11 m). */
@@ -54,57 +54,102 @@ export class OverpassError extends Error {
 export interface FetchOverpassOptions {
   cache?: KVCache;
   mirrors?: string[];
+  /** Per-request timeout. */
   timeoutMs?: number;
+  /** Start the next mirror in parallel if the current ones haven't answered after this long. */
+  hedgeMs?: number;
+  /** Max simultaneous requests. */
+  maxParallel?: number;
   fetchImpl?: typeof fetch;
   headers?: Record<string, string>;
   onStatus?: (msg: string) => void;
 }
 
-/** Fetch map data for a square around lat/lon, using the cache first and falling back across mirrors. */
-export async function fetchOverpass(lat: number, lon: number, sizeM: number, o: FetchOverpassOptions = {}): Promise<{ data: OverpassResponse; fromCache: boolean }> {
+/**
+ * Fetch map data for a square around lat/lon. Cache first; otherwise ask the mirrors in order, starting the
+ * next one early (hedged request) when a server is slow and moving on at once when one fails.
+ * The first valid answer wins and the other requests are aborted. Two rounds before giving up.
+ */
+export async function fetchOverpass(
+  lat: number, lon: number, sizeM: number, o: FetchOverpassOptions = {},
+): Promise<{ data: OverpassResponse; fromCache: boolean; host?: string }> {
   const key = overpassCacheKey(lat, lon, sizeM);
   const cached = await o.cache?.get(key).catch(() => undefined);
   if (cached) return { data: JSON.parse(cached) as OverpassResponse, fromCache: true };
 
   const query = buildOverpassQuery(roundCoord(lat), roundCoord(lon), sizeM);
-  const doFetch = o.fetchImpl ?? fetch;
-  const errors: string[] = [];
   const mirrors = o.mirrors ?? OVERPASS_MIRRORS;
-  // Two passes over the mirrors; busy servers (429/502/503/504) get a short back-off.
-  const attempts = [...mirrors, ...mirrors];
-  for (let a = 0; a < attempts.length; a++) {
-    const url = attempts[a]!;
-    if (a === mirrors.length) await sleep(3000);
-    const host = new URL(url).host;
-    o.onStatus?.(`Fetching map from ${host}…`);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), o.timeoutMs ?? 30_000);
+  const errors: string[] = [];
+  for (let round = 0; round < 2; round++) {
+    if (round > 0) {
+      o.onStatus?.("All map servers busy – retrying…");
+      await sleep(2500);
+    }
     try {
-      const res = await doFetch(url, {
-        method: "POST",
-        body: "data=" + encodeURIComponent(query),
-        headers: { "Content-Type": "application/x-www-form-urlencoded", ...o.headers },
-        signal: ctrl.signal,
-      });
-      if (!res.ok) {
-        errors.push(`${host}${host}: HTTP ${res.status}`);
-        if (res.status === 429 || res.status >= 500) await sleep(1000);
-        continue;
-      }
-      const text = await res.text();
+      const { text, host } = await hedged(mirrors, query, o, errors);
       const data = JSON.parse(text) as OverpassResponse;
-      if (!Array.isArray(data.elements)) { errors.push(`${host}: bad response`); continue; }
-      const remark = typeof data.remark === "string" ? data.remark : "";
-      if (remark.includes("runtime error")) { errors.push(`${host}: ${remark.slice(0, 80)}`); continue; }
       await o.cache?.set(key, text).catch(() => undefined);
-      return { data, fromCache: false };
-    } catch (e) {
-      errors.push(`${host}: ${(e as Error).name === "AbortError" ? "timeout" : (e as Error).message}`);
-    } finally {
-      clearTimeout(timer);
+      return { data, fromCache: false, host };
+    } catch {
+      // every mirror failed this round
     }
   }
-  throw new OverpassError(`Could not fetch map data (${errors.join("; ")})`);
+  throw new OverpassError(`Could not fetch map data – the OpenStreetMap servers are busy right now. (${errors.slice(-4).join("; ")})`);
+}
+
+function hedged(mirrors: string[], query: string, o: FetchOverpassOptions, errors: string[]): Promise<{ text: string; host: string }> {
+  const doFetch = o.fetchImpl ?? fetch;
+  const hedgeMs = o.hedgeMs ?? 3500;
+  const maxParallel = o.maxParallel ?? 3;
+
+  const attempt = async (url: string, signal: AbortSignal) => {
+    const host = new URL(url).host;
+    const res = await doFetch(url, {
+      method: "POST",
+      body: "data=" + encodeURIComponent(query),
+      headers: { "Content-Type": "application/x-www-form-urlencoded", ...o.headers },
+      signal,
+    });
+    if (!res.ok) throw new Error(`${host}: HTTP ${res.status}`);
+    const text = await res.text();
+    const data = JSON.parse(text) as OverpassResponse;
+    if (!Array.isArray(data.elements)) throw new Error(`${host}: bad response`);
+    const remark = typeof data.remark === "string" ? data.remark : "";
+    if (remark.includes("runtime error")) throw new Error(`${host}: ${remark.slice(0, 80)}`);
+    return { text, host };
+  };
+
+  return new Promise((resolve, reject) => {
+    let next = 0, inFlight = 0, done = false;
+    let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
+    const ctrls: AbortController[] = [];
+    const finish = () => { done = true; clearTimeout(hedgeTimer); ctrls.forEach((c) => c.abort()); };
+
+    const launch = () => {
+      clearTimeout(hedgeTimer);
+      if (done || next >= mirrors.length) return;
+      if (inFlight >= maxParallel) { hedgeTimer = setTimeout(launch, hedgeMs); return; }
+      const url = mirrors[next++]!;
+      const host = new URL(url).host;
+      inFlight++;
+      o.onStatus?.(inFlight > 1 ? `Asking ${inFlight} map servers…` : `Fetching map from ${host}…`);
+      const ctrl = new AbortController();
+      ctrls.push(ctrl);
+      const timeout = setTimeout(() => ctrl.abort(), o.timeoutMs ?? 40_000);
+      attempt(url, ctrl.signal)
+        .then((r) => { if (!done) { finish(); resolve(r); } })
+        .catch((e: Error) => { if (!done) errors.push(e.name === "AbortError" ? `${host}: timeout` : e.message); })
+        .finally(() => {
+          clearTimeout(timeout);
+          inFlight--;
+          if (done) return;
+          if (next < mirrors.length) launch(); // failed → try the next mirror right away
+          else if (inFlight === 0) { finish(); reject(new OverpassError("all mirrors failed")); }
+        });
+      hedgeTimer = setTimeout(launch, hedgeMs);
+    };
+    launch();
+  });
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
