@@ -1,11 +1,28 @@
 import "./ui/style.css";
-import { Vector3 } from "three";
-import { Stage, buildTestRange } from "./render/stage";
-import { showStartScreen } from "./ui/startScreen";
-import { showHud } from "./ui/hud";
+import { Group, Vector3 } from "three";
+import { Stage } from "./render/stage";
+import { buildLevelView, type LevelView } from "./render/levelScene";
+import { makeSoldier } from "./render/models";
+import { showStartScreen, type LocationChoice } from "./ui/startScreen";
+import { showLoadingScreen } from "./ui/loadingScreen";
+import { showHud, type Hud } from "./ui/hud";
 import { tuning } from "./game/tuning";
+import { moveWithCollision } from "./game/explore";
+import { generateLevel, type GenerateStats } from "./mapgen/generate";
+import { fetchOverpass, roundCoord } from "./mapgen/net/overpass";
+import { searchPlaces } from "./mapgen/net/nominatim";
+import type { Grid } from "./mapgen/grid";
+import type { Level, OverpassResponse } from "./mapgen/types";
+import { IdbCache } from "./platform/idbCache";
 
-type DebugInfo = { state: "start" | "playing"; fps: number; frames: number };
+type DebugInfo = {
+  state: "start" | "loading" | "playing" | "error";
+  fps: number;
+  frames: number;
+  level?: { name: string; stats: GenerateStats; drawCalls: number; triangles: number };
+  setCameraDistance?: (d: number) => void;
+  teleport?: (x: number, z: number) => void;
+};
 declare global {
   interface Window { __zcz: DebugInfo }
 }
@@ -13,80 +30,163 @@ declare global {
 const debug: DebugInfo = (window.__zcz = { state: "start", fps: 0, frames: 0 });
 const ui = document.getElementById("ui")!;
 const stage = new Stage(document.getElementById("viewport")!);
-const { player } = buildTestRange(stage.scene);
-stage.rig.snapTo(player.position);
+const cache = new IdbCache();
 
-// --- input ---------------------------------------------------------------
+// Fixtures are bundled as lazy chunks for the dev menu.
+const fixtureModules = import.meta.glob<{ default: OverpassResponse & { meta: { lat: number; lon: number; name?: string } } }>("/fixtures/*.json");
+const fixtureNames = Object.keys(fixtureModules).map((p) => p.replace(/^.*\/(.*)\.json$/, "$1")).sort();
+
+// ---------------------------------------------------------------- state
+let view: LevelView | null = null;
+let level: Level | null = null;
+let grid: Grid | null = null;
+let hud: Hud | null = null;
+let closeStart: (() => void) | null = null;
+const player = makeSoldier(0x2f80ed);
+const world = new Group();
 const keys = new Set<string>();
 let playing = false;
-window.addEventListener("keydown", (e) => {
-  if (!playing) return;
-  keys.add(e.code);
-  if (e.code === "KeyQ") stage.rig.rotate(-1);
-  if (e.code === "KeyE") stage.rig.rotate(1);
-  if (e.code === "Escape") backToMenu();
-});
-window.addEventListener("keyup", (e) => keys.delete(e.code));
-window.addEventListener("blur", () => keys.clear());
-stage.renderer.domElement.addEventListener(
-  "wheel",
-  (e) => {
-    e.preventDefault();
-    stage.rig.zoom(Math.sign(e.deltaY));
-  },
-  { passive: false },
-);
 
-// --- screens -------------------------------------------------------------
-let hud: ReturnType<typeof showHud> | null = null;
-let closeStart = showStartScreen(ui, start);
+debug.setCameraDistance = (d) => stage.rig.setDistance(d, true);
+debug.teleport = (x, z) => { player.position.set(x, 0, z); stage.rig.snapTo(player.position); };
 
-function start() {
-  closeStart();
-  hud = showHud(ui);
-  playing = true;
-  debug.state = "playing";
-}
-
-function backToMenu() {
+// ---------------------------------------------------------------- flow
+function toStart() {
   playing = false;
   keys.clear();
   hud?.remove();
   hud = null;
   debug.state = "start";
-  closeStart = showStartScreen(ui, start);
+  closeStart?.();
+  closeStart = showStartScreen(ui, {
+    fixtures: fixtureNames,
+    search: (q) => searchPlaces(q, { cache }),
+    play: (c) => loadLocation(c),
+    playFixture: (n) => loadFixture(n),
+  });
 }
 
-// --- loop ----------------------------------------------------------------
+const STEPS = ["Fetching map", "Building streets", "Deploying aliens", "Ready"];
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+
+async function loadLocation(c: LocationChoice) {
+  closeStart?.();
+  closeStart = null;
+  debug.state = "loading";
+  const lat = roundCoord(c.lat), lon = roundCoord(c.lon);
+  const ls = showLoadingScreen(ui, c.name, STEPS);
+  try {
+    ls.step(0);
+    const { data, fromCache } = await fetchOverpass(lat, lon, c.sizeM, { cache, onStatus: (m) => ls.step(0, m) });
+    ls.step(1, fromCache ? "(cached map)" : `${data.elements.length} map elements`);
+    await nextFrame();
+    await enterLevel(data, { lat, lon, sizeM: c.sizeM, name: c.name }, ls.step);
+    ls.remove();
+  } catch (e) {
+    debug.state = "error";
+    console.warn(e);
+    ls.fail((e as Error).message, () => { ls.remove(); loadLocation(c); }, () => { ls.remove(); toStart(); });
+  }
+}
+
+async function loadFixture(name: string) {
+  closeStart?.();
+  closeStart = null;
+  debug.state = "loading";
+  const ls = showLoadingScreen(ui, `Fixture: ${name}`, STEPS);
+  try {
+    ls.step(0, "(bundled fixture)");
+    const mod = await fixtureModules[`/fixtures/${name}.json`]!();
+    const data = mod.default;
+    ls.step(1);
+    await nextFrame();
+    await enterLevel(data, { lat: data.meta.lat, lon: data.meta.lon, sizeM: 400, name: `Fixture: ${name}` }, ls.step);
+    ls.remove();
+  } catch (e) {
+    debug.state = "error";
+    console.error(e);
+    ls.fail((e as Error).message, () => { ls.remove(); loadFixture(name); }, () => { ls.remove(); toStart(); });
+  }
+}
+
+async function enterLevel(data: OverpassResponse, o: { lat: number; lon: number; sizeM: number; name: string }, step: (i: number, d?: string) => void) {
+  const gen = generateLevel(data, { ...o, seed: 1 });
+  console.info("[mapgen]", gen.stats.counts, gen.stats.timingsMs);
+  step(2, `${gen.stats.counts.buildings} buildings, ${gen.stats.counts.aliens} aliens`);
+  await nextFrame();
+
+  view?.dispose();
+  world.clear();
+  level = gen.level;
+  grid = gen.grid;
+  view = buildLevelView(level, grid);
+  world.add(view.group, player);
+  stage.setWorld(world);
+  player.position.set(level.spawns.player[0], 0, level.spawns.player[1]);
+  const o2 = level.spawns.objective;
+  player.rotation.y = Math.atan2(o2[0] - player.position.x, o2[1] - player.position.z);
+  stage.rig.snapTo(player.position);
+  debug.level = { name: level.meta.name, stats: gen.stats, ...view.stats };
+  step(3);
+  await nextFrame();
+
+  const lv = level;
+  hud = showHud(ui, {
+    name: lv.meta.name,
+    onMenu: toStart,
+    reportText: () => `Real XCOM bad map report\nPlace: ${lv.meta.name}\nlat=${lv.meta.lat} lon=${lv.meta.lon} size=${lv.meta.sizeM} seed=${lv.meta.seed}\nAt: x=${player.position.x.toFixed(1)} z=${player.position.z.toFixed(1)}\nURL: ${location.href}`,
+  });
+  playing = true;
+  debug.state = "playing";
+}
+
+// ---------------------------------------------------------------- input
+window.addEventListener("keydown", (e) => {
+  if (!playing) return;
+  if (e.target instanceof HTMLInputElement) return;
+  keys.add(e.code);
+  if (e.code === "KeyQ") stage.rig.rotate(-1);
+  if (e.code === "KeyE") stage.rig.rotate(1);
+  if (e.code === "Escape") toStart();
+});
+window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", () => keys.clear());
+stage.renderer.domElement.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (playing) stage.rig.zoom(Math.sign(e.deltaY));
+}, { passive: false });
+
+// ---------------------------------------------------------------- loop
 const move = new Vector3();
 let last = performance.now();
-let fpsAcc = 0;
-let fpsFrames = 0;
-let idleSpin = 0;
+let fpsAcc = 0, fpsFrames = 0, time = 0;
 
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  time += dt;
 
-  if (playing) {
-    // Camera-relative WASD: "up" on screen is away from the camera.
-    const f = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
-    const r = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
+  if (playing && grid) {
+    const f = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
+    const r = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
     const yaw = stage.rig.yawRad;
     move.set(r * Math.cos(yaw) - f * Math.sin(yaw), 0, -r * Math.sin(yaw) - f * Math.cos(yaw));
     if (move.lengthSq() > 0) {
       move.normalize().multiplyScalar(tuning.squad.walkSpeed * dt);
-      player.position.add(move);
+      moveWithCollision(grid, player.position, move.x, move.z, 0.45);
       player.rotation.y = Math.atan2(move.x, move.z);
+      player.position.y = Math.abs(Math.sin(time * 12)) * 0.06;
+    } else {
+      player.position.y = 0;
     }
     stage.rig.target.copy(player.position);
-  } else {
-    // Slow orbit behind the start screen.
-    idleSpin += dt * 0.15;
-    stage.rig.target.set(Math.sin(idleSpin) * 20, 0, Math.cos(idleSpin) * 20);
+  } else if (!level) {
+    stage.rig.target.set(Math.sin(time * 0.1) * 30, 0, Math.cos(time * 0.1) * 30);
   }
 
+  view?.update(time, dt);
   stage.render(dt);
+  if (view && playing) view.fade.update(player.position, stage.rig.camera.position, dt);
 
   debug.frames++;
   fpsAcc += dt;
@@ -100,3 +200,4 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+toStart();

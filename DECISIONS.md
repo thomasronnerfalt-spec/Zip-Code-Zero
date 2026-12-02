@@ -25,3 +25,15 @@ Choices made while building the demo, and why. Newest at the bottom.
 - **Trees block movement but not sight** (they are cover). Water blocks movement but not sight.
 - **Fences** come only from OSM barrier lines, never on roads, capped at 600 segments.
 - **Railways** (rail, light rail, tram) are included as roads of kind `rail`.
+
+## Milestone 3 – Level rendering
+
+- **One draw call for all buildings.** Every building is an `ExtrudeGeometry`, vertex-coloured (walls per kind with slight variation, roofs greyer), merged into one mesh; edges merged into one `LineSegments` outline.
+- **Building fade = per-building alpha in a data texture + ordered dither (`discard`).** Works on the merged mesh, needs no transparency sorting, and shadows are unaffected. Occluders are found by marching a few rays from the active character toward the camera over the grid's `buildingId` + building height.
+- **Roads** are hand-built ribbons (quad per segment + disc per vertex for joints), merged per class (car / foot / rail / track), with dashed centre lines on car roads ≥ 6 m wide.
+- **Trees and props** are `InstancedMesh` per part with per-instance colours. Placeholder aliens/beacon/extraction are plain meshes (≈ 6 draw calls per alien – fine for now, will be instanced in M5 if needed).
+- **Shadows** use one directional light whose shadow camera follows the camera focus and scales with zoom.
+- **Movement in M3** is a single explorer with circle-vs-grid collision (`src/game/explore.ts`) so levels can be walked; the real squad arrives in M4.
+- **Featured locations are already clickable** (useful for testing live fetches); the polished versions arrive with M7.
+- **Debug hook** `window.__zcz` adds `level` stats, `setCameraDistance()` and `teleport()` for screenshots.
+- **Headless FPS** (software GL) is ~20–27 fps on all fixtures with ~95–120 draw calls and 20–65k triangles; hardware should be far above 60.

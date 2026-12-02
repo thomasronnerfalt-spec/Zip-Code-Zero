@@ -188,7 +188,19 @@ npm run test:e2e     # builds, serves, smoke-tests in Chromium; screenshots in t
 npm run build        # static site in dist/ – works on GitHub Pages or any static host / NAS
 ```
 
+Useful scripts:
+
+```bash
+npx tsx scripts/gen-fixture.ts              # run mapgen on all fixtures, print counts + timings
+npx tsx scripts/make-fixtures.ts            # regenerate the hand-made fixtures
+npx tsx scripts/fetch-one.ts <name> <lat> <lon>   # save a real Overpass response as a fixture
+```
+
+In the game, the start screen's **Dev menu** loads any fixture without network access.
+
 **Deploy:** pushing to `main` runs `.github/workflows/deploy.yml` (test → build → GitHub Pages).
 Pages must be enabled with source "GitHub Actions" (Settings → Pages).
 
-See `DECISIONS.md` for choices made along the way and `docs/controls.md` for controls.
+Live: https://thomasronnerfalt-spec.github.io/Zip-Code-Zero/
+
+See `DECISIONS.md` for choices made along the way, `docs/level-format.md` for the level format and `docs/controls.md` for controls.

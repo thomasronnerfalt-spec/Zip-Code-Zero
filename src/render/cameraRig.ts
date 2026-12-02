@@ -16,7 +16,7 @@ export class CameraRig {
   private distanceGoal: number = T.zoomStart;
 
   constructor(aspect: number) {
-    this.camera = new PerspectiveCamera(T.fovDeg, aspect, 0.5, 4000);
+    this.camera = new PerspectiveCamera(T.fovDeg, aspect, 1, 3000);
   }
 
   rotate(dir: 1 | -1) {
@@ -30,6 +30,16 @@ export class CameraRig {
   snapTo(p: Vector3) {
     this.target.copy(p);
     this.focus.copy(p);
+  }
+
+  /** Smoothed point the camera looks at. */
+  get focusPoint() { return this.focus; }
+  get currentDistance() { return this.distance; }
+
+  /** Debug/intro: set the distance directly, ignoring zoom limits. */
+  setDistance(d: number, instant = false) {
+    this.distanceGoal = d;
+    if (instant) this.distance = d;
   }
 
   /** Current yaw in radians (for camera-relative movement). */
