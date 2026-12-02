@@ -12,4 +12,4 @@ Choices made while building the demo, and why. Newest at the bottom.
 - **Smoke-test FPS threshold is 5**, not 60: headless Chromium in CI uses software rendering. The real 60 fps target gets checked by hand and in M9.
 - **TypeScript strict + `noUncheckedIndexedAccess`.** Catches out-of-range array reads, which matter a lot in grid/polygon code.
 - **Line endings.** `.gitattributes` forces LF so Windows and Linux CI produce identical files.
-- **GitHub Pages.** The repo is private and the account plan does not allow Pages on private repos (API: HTTP 422). The workflow is in place; it deploys as soon as Pages can be enabled (repo made public, or a plan that supports private Pages).
+- **GitHub Pages.** Repo made public (owner's choice) so Pages works on the free plan. Live at https://thomasronnerfalt-spec.github.io/Zip-Code-Zero/
