@@ -1,0 +1,64 @@
+# Level format
+
+`src/mapgen` turns raw Overpass JSON into a `Level` (see `src/mapgen/types.ts`). A `Level` is plain JSON
+(`JSON.stringify(level)` round-trips) and contains everything needed to rebuild the walkability grid
+with `buildGrid(level)` – generation and rebuild produce identical grids (tested).
+
+## Coordinates
+
+- Local metric coordinates, origin = requested centre. **x = east, z = south**, units = meters.
+- Equirectangular projection around the centre (`src/mapgen/project.ts`).
+- The level covers the square `[-sizeM/2, sizeM/2]²` (default 400 m, max 600 m). All geometry is clipped to it.
+- Values are rounded to centimetres (rotations to 1/1000 rad) to keep JSON small.
+
+## Shape
+
+```ts
+type Level = {
+  version: 1;
+  meta: { name; lat; lon; sizeM; seed; source: "OpenStreetMap"; generated /* ISO time */ };
+  buildings: { id; polygon: Ring; holes?: Ring[]; heightM; kind: "residential"|"commercial"|"industrial"|"school"|"church"|"other" }[];
+  roads:     { id; line: Vec2[]; widthM; kind: RoadKind }[];
+  areas:     { id; polygon: Ring; holes?: Ring[]; kind: "park"|"grass"|"forest"|"water"|"parking"|"plaza" }[];
+  trees:     Vec2[];
+  props:     { kind: "car"|"dumpster"|"busstop"|"fence"|"crates"; pos: Vec2; rotY }[];
+  spawns:    { player: Vec2; aliens: Vec2[]; objective: Vec2; extraction: Vec2 };
+};
+type Vec2 = [x, z];
+type Ring = Vec2[]; // open: first point is not repeated
+```
+
+Changes vs. the original brief: `version`, `meta.seed`, optional `holes` (courtyards, lake islands),
+and `RoadKind` is a fixed set: motorway, primary, secondary, tertiary, residential, service, pedestrian,
+footway, path, cycleway, steps, track, rail, other.
+
+- `id` is the OSM id prefixed with `w` (way) or `r` (relation); a suffix `_n` marks pieces of a split/clipped shape.
+- `areas` are sorted in draw order: grass, park, forest, plaza, parking, water.
+- `rotY` follows Three.js: rotation about +Y; a prop's local +X axis points along `(cos rotY, -sin rotY)` in (x, z).
+  Prop footprints (length along local X × width along local Z) are in `PROP_SIZE` in `grid.ts`.
+
+## Walkability grid (`Grid`, 1 m cells)
+
+| Flag | Meaning |
+|---|---|
+| `BLOCK_MOVE` | buildings, water, trees, props, outer border |
+| `BLOCK_SIGHT` | buildings |
+| `COVER` | low cover: trees, cars, crates, fences… |
+| `ROAD` | any road/path surface (used for spawn placement) |
+| `WATER` | water |
+
+`buildingId` maps a cell to its index in `level.buildings` (used for building fade-out).
+`findPath` (A*, 8-dir, no corner cutting), `lineOfSight` (DDA raycast) and `walkableLine` live in `pathfind.ts`.
+
+## Generation rules (summary)
+
+- Buildings: `height` → `building:levels × 3.2 m` → defaults (house 7, apartments 15, commercial 10, industrial 8,
+  school 10, church 14, garage/shed 3, other 8). Buildings < 12 m² are dropped.
+- Polygons are clipped to the square and simplified with Douglas–Peucker (0.5 m).
+- Rivers/canals/streams given only as lines become chains of water quads.
+- Props are scattered deterministically from `seed` + location: parked cars along roads, rows in parking lots,
+  dumpsters/crates, bus stops from OSM nodes, fence segments from `barrier=fence|wall|hedge`.
+- Trees: OSM tree nodes, tree rows, and scatter in forests/parks/grass.
+- Spawns are placed on the largest connected walkable region: player on a road 12–45 m from an edge, objective on
+  open ground near the centre, extraction near the opposite edge (far by walking distance), 8–15 aliens ≥ 45 m from
+  the player, spread ≥ 12 m apart, biased toward the objective.

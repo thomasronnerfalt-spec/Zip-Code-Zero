@@ -19,6 +19,7 @@
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
