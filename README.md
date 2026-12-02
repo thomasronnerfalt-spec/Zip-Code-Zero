@@ -172,3 +172,23 @@ DECISIONS.md   choices you made and why
 - All gameplay numbers in one file (`src/game/tuning.ts`) so I can tweak feel easily.
 - No secrets or API keys needed; don't add any paid services.
 - Start now with milestone 1.
+
+---
+
+# Development
+
+Requires Node 22+.
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npm test             # Vitest unit tests
+npx playwright install chromium   # once
+npm run test:e2e     # builds, serves, smoke-tests in Chromium; screenshots in test-results/
+npm run build        # static site in dist/ – works on GitHub Pages or any static host / NAS
+```
+
+**Deploy:** pushing to `main` runs `.github/workflows/deploy.yml` (test → build → GitHub Pages).
+Pages must be enabled with source "GitHub Actions" (Settings → Pages).
+
+See `DECISIONS.md` for choices made along the way and `docs/controls.md` for controls.
