@@ -6,6 +6,8 @@ import { SquadView } from "./render/squadView";
 import { AlienView } from "./render/alienView";
 import { VisionCones } from "./render/visionCones";
 import { Effects } from "./render/effects";
+import { OrderView } from "./render/orderView";
+import { showEndScreen } from "./ui/endScreen";
 import { showStartScreen, type LocationChoice } from "./ui/startScreen";
 import { showLoadingScreen } from "./ui/loadingScreen";
 import { showHud, type Hud } from "./ui/hud";
@@ -23,7 +25,7 @@ import { IdbCache } from "./platform/idbCache";
 
 type P = { x: number; z: number };
 type DebugInfo = {
-  state: "start" | "loading" | "playing" | "error";
+  state: "start" | "loading" | "playing" | "ended" | "error";
   fps: number;
   frames: number;
   level?: { name: string; stats: GenerateStats; drawCalls: number; triangles: number };
@@ -43,6 +45,16 @@ type DebugInfo = {
   stats?: () => GameSession["stats"] | null;
   /** Test hook: a walkable point near (x, z) with a clear straight line of `len` m in some direction, and that direction. */
   openSpot?: (len: number) => { x: number; z: number; dx: number; dz: number } | null;
+  mission?: () => { phase: string; beaconProgress: number; extractProgress: number; time: number; paused: boolean; result: unknown; objective: P; extraction: P } | null;
+  /** Test hook: remove every alien (to test the mission flow on its own). */
+  clearAliens?: () => void;
+  /** Test hook: tactical-pause orders (same as right-click / clicking an alien while paused). */
+  orderMove?: (i: number, x: number, z: number, append?: boolean) => boolean;
+  orderTarget?: (i: number, alienId: number | null) => void;
+  /** Test hook: put soldier i at (x, z). */
+  placeSoldier?: (i: number, x: number, z: number) => void;
+  /** Test hook: the share link for the current level. */
+  shareLink?: () => string;
 };
 declare global {
   interface Window { __zcz: DebugInfo }
@@ -68,6 +80,12 @@ let squadView: SquadView | null = null;
 let alienView: AlienView | null = null;
 let cones: VisionCones | null = null;
 let effects: Effects | null = null;
+let orders: OrderView | null = null;
+let closeEnd: (() => void) | null = null;
+let paused = false;
+let endIn = -1; // seconds until the end screen shows (lets the last effects play)
+/** What is on screen now – for Retry and the share link. */
+let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number } | null = null;
 let closeStart: (() => void) | null = null;
 const world = new Group();
 const keys = new Set<string>();
@@ -114,6 +132,20 @@ debug.openSpot = (len) => {
   }
   return null;
 };
+debug.mission = () => game ? {
+  phase: game.mission.phase, beaconProgress: +game.mission.beaconProgress.toFixed(3), extractProgress: +game.mission.extractProgress.toFixed(3),
+  time: +game.mission.time.toFixed(2), paused, result: game.mission.result, objective: game.mission.objective, extraction: game.mission.extraction,
+} : null;
+debug.clearAliens = () => game?.aliens.forEach((a) => { a.alive = false; a.deadFor = 99; });
+debug.orderMove = (i, x, z, append = false) => game?.squad.orderMove(i, { x, z }, append) ?? false;
+debug.orderTarget = (i, id) => game?.squad.orderTarget(i, id);
+debug.placeSoldier = (i, x, z) => {
+  const m = game?.squad.members[i];
+  if (!m) return;
+  m.pos.x = x; m.pos.z = z; m.path = null; m.orders = [];
+  if (m.holdPos) m.holdPos = { x, z };
+};
+debug.shareLink = () => shareLink();
 debug.aliens = () => {
   const aliens = game?.aliens ?? [];
   const L = game?.squad.leader;
@@ -130,6 +162,13 @@ debug.aliens = () => {
 };
 
 function clearSession() {
+  closeEnd?.();
+  closeEnd = null;
+  paused = false;
+  endIn = -1;
+  hud?.setPaused(false);
+  orders?.dispose();
+  orders = null;
   panel?.remove();
   panel = null;
   minimap?.remove();
@@ -143,9 +182,42 @@ function clearSession() {
   debugAim = null;
 }
 
+// ---------------------------------------------------------------- share links
+/** ?lat=&lon=&size=&seed=&name= – opens straight into that level (the globe dive comes in M7). */
+function shareLink(): string {
+  const u = new URL(location.href);
+  u.search = "";
+  u.hash = "";
+  if (current) {
+    const { o, seed } = current;
+    u.searchParams.set("lat", String(roundCoord(o.lat)));
+    u.searchParams.set("lon", String(roundCoord(o.lon)));
+    u.searchParams.set("size", String(o.sizeM));
+    u.searchParams.set("seed", String(seed));
+    u.searchParams.set("name", o.name.replace(/^Fixture: /, ""));
+  }
+  return u.toString();
+}
+
+function linkFromUrl(): (LocationChoice & { seed: number }) | null {
+  const q = new URLSearchParams(location.search);
+  const lat = Number(q.get("lat")), lon = Number(q.get("lon"));
+  if (!q.has("lat") || !q.has("lon") || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85 || Math.abs(lon) > 180) return null;
+  const size = Number(q.get("size"));
+  const seed = Math.floor(Number(q.get("seed")));
+  return {
+    lat, lon,
+    sizeM: [400, 600].includes(size) ? size : 400,
+    seed: Number.isFinite(seed) && seed > 0 ? seed : 1,
+    name: (q.get("name") ?? "").slice(0, 120) || `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
+  };
+}
+
 // ---------------------------------------------------------------- flow
 function toStart() {
   playing = false;
+  current = null;
+  if (location.search) history.replaceState(null, "", location.pathname);
   keys.clear();
   firing = false;
   hud?.remove();
@@ -164,7 +236,7 @@ function toStart() {
 const STEPS = ["Fetching map", "Building streets", "Deploying aliens", "Ready"];
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
-async function loadLocation(c: LocationChoice) {
+async function loadLocation(c: LocationChoice, seed = 1) {
   closeStart?.();
   closeStart = null;
   debug.state = "loading";
@@ -177,12 +249,12 @@ async function loadLocation(c: LocationChoice) {
     });
     ls.step(1, fromCache ? "(cached map)" : `${data.elements.length} map elements`);
     await nextFrame();
-    await enterLevel(data, { lat, lon, sizeM: c.sizeM, name: c.name }, ls.step);
+    await enterLevel(data, { lat, lon, sizeM: c.sizeM, name: c.name }, ls.step, seed);
     ls.remove();
   } catch (e) {
     debug.state = "error";
     console.warn(e);
-    ls.fail((e as Error).message, () => { ls.remove(); loadLocation(c); }, () => { ls.remove(); toStart(); });
+    ls.fail((e as Error).message, () => { ls.remove(); loadLocation(c, seed); }, () => { ls.remove(); toStart(); });
   }
 }
 
@@ -206,8 +278,9 @@ async function loadFixture(name: string) {
   }
 }
 
-async function enterLevel(data: OverpassResponse, o: { lat: number; lon: number; sizeM: number; name: string }, step: (i: number, d?: string) => void) {
-  const gen = generateLevel(data, { ...o, seed: 1 });
+async function enterLevel(data: OverpassResponse, o: { lat: number; lon: number; sizeM: number; name: string }, step: (i: number, d?: string) => void, seed = 1) {
+  const gen = generateLevel(data, { ...o, seed });
+  current = { data, o, seed };
   console.info("[mapgen]", gen.stats.counts, gen.stats.timingsMs);
   step(2, `${gen.stats.counts.buildings} buildings, ${gen.stats.counts.aliens} aliens`);
   await nextFrame();
@@ -223,7 +296,8 @@ async function enterLevel(data: OverpassResponse, o: { lat: number; lon: number;
   cones = new VisionCones(gen.grid, game.aliens);
   cones.enabled = conesOn;
   effects = new Effects();
-  world.add(view.group, cones.group, squadView.group, alienView.group, effects.group);
+  orders = new OrderView(game.squad, game.aliens);
+  world.add(view.group, cones.group, orders.group, squadView.group, alienView.group, effects.group);
   stage.setWorld(world);
   const sp = level.spawns.player;
   stage.rig.snapTo(new Vector3(sp[0], 0, sp[1]));
@@ -243,8 +317,36 @@ async function enterLevel(data: OverpassResponse, o: { lat: number; lon: number;
     const m = g.squad.members[i]!;
     return `G×${g.distractions[m.id]}` + (m.id === "brick" ? ` X×${g.charges}` : "");
   });
+  hud.banner("Disable the alien beacon", "Sneak in, hold E at the beacon, then get the squad to the extraction zone");
+  if (!/^Fixture/.test(lv.meta.name)) history.replaceState(null, "", shareLink());
   playing = true;
   debug.state = "playing";
+}
+
+function retry() {
+  if (!current) return toStart();
+  const c = current;
+  const ls = showLoadingScreen(ui, c.o.name, STEPS);
+  debug.state = "loading";
+  playing = false;
+  enterLevel(c.data, c.o, ls.step, c.seed).then(() => ls.remove(), (e) => {
+    debug.state = "error";
+    console.error(e);
+    ls.fail((e as Error).message, () => { ls.remove(); retry(); }, () => { ls.remove(); toStart(); });
+  });
+}
+
+function showEnd() {
+  if (!game?.mission.result || !level) return;
+  playing = false;
+  firing = false;
+  keys.clear();
+  debug.state = "ended";
+  hud?.setPrompt(null);
+  const g = game;
+  closeEnd = showEndScreen(ui, {
+    ...g.mission.result!, kills: g.stats.kills, aliensTotal: g.aliens.length, takedowns: g.stats.takedowns, place: level.meta.name,
+  }, { retry, newLocation: toStart, link: shareLink });
 }
 
 // ---------------------------------------------------------------- input
@@ -255,8 +357,16 @@ const aimPoint = (): P | null => {
   return raycaster.ray.intersectPlane(groundPlane, aimHit) ? { x: aimHit.x, z: aimHit.z } : null;
 };
 
+function setPaused(on: boolean) {
+  if (!game || game.mission.over) on = false;
+  paused = on;
+  firing = false;
+  hud?.setPaused(on);
+}
+
 window.addEventListener("keydown", (e) => {
   if (!playing || !game) return;
+  if (e.code === "Space") e.preventDefault();
   if (e.target instanceof HTMLInputElement) return;
   if (e.code === "Tab") { e.preventDefault(); game.squad.cycle(e.shiftKey ? -1 : 1); return; }
   keys.add(e.code);
@@ -264,7 +374,9 @@ window.addEventListener("keydown", (e) => {
   const sq = game.squad;
   switch (e.code) {
     case "KeyQ": stage.rig.rotate(-1); break;
-    case "KeyE": stage.rig.rotate(1); break;
+    case "KeyE": if (!game.mission.interaction(sq)) stage.rig.rotate(1); break; // E = interact when possible
+    case "Space": e.preventDefault(); setPaused(!paused); break;
+    case "Delete": case "Backspace": if (paused) sq.clearOrders(sq.active); break;
     case "Digit1": sq.select(0); break;
     case "Digit2": sq.select(1); break;
     case "Digit3": sq.select(2); break;
@@ -284,14 +396,18 @@ window.addEventListener("keyup", (e) => keys.delete(e.code));
 const canvas = stage.renderer.domElement;
 const pointer = new Vector2();
 let pointerOnCanvas = false;
-let dragging: { id: number; x: number; y: number } | null = null;
+let dragging: { id: number; x: number; y: number; moved: number; button: number } | null = null;
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
   if (!playing) return;
-  if (e.button === 0) { firing = true; return; }
+  if (e.button === 0) {
+    if (paused) pauseClick(e);
+    else firing = true;
+    return;
+  }
   if (e.button !== 2 && e.button !== 1) return;
   e.preventDefault();
-  dragging = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  dragging = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, button: e.button };
   canvas.setPointerCapture(e.pointerId);
   canvas.style.cursor = "grabbing";
 });
@@ -301,6 +417,7 @@ canvas.addEventListener("pointermove", (e) => {
   pointerOnCanvas = true;
   if (dragging && e.pointerId === dragging.id) {
     stage.rig.orbit(e.clientX - dragging.x, e.clientY - dragging.y);
+    dragging.moved += Math.abs(e.clientX - dragging.x) + Math.abs(e.clientY - dragging.y);
     dragging.x = e.clientX;
     dragging.y = e.clientY;
   }
@@ -308,10 +425,44 @@ canvas.addEventListener("pointermove", (e) => {
 canvas.addEventListener("pointerup", (e) => {
   if (e.button === 0) firing = false;
   if (dragging && e.pointerId === dragging.id) {
+    // A right-click that didn't drag = move order (tactical pause only).
+    if (paused && dragging.button === 2 && dragging.moved < 6 && game) {
+      const p = pickGround(e);
+      if (p) game.squad.orderMove(game.squad.active, p, e.shiftKey);
+    }
     dragging = null;
     canvas.style.cursor = "";
   }
 });
+
+/** Ground point (y = 0) under a mouse event. */
+function pickGround(e: { clientX: number; clientY: number }): P | null {
+  const r = canvas.getBoundingClientRect();
+  const v = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(v, stage.rig.camera);
+  return raycaster.ray.intersectPlane(floorPlane, aimHit) ? { x: aimHit.x, z: aimHit.z } : null;
+}
+
+/** Left click while paused: pick a soldier (select) or an alien (focus fire for the selected soldier). */
+function pauseClick(e: PointerEvent) {
+  if (!game) return;
+  const p = pickGround(e);
+  if (!p) return;
+  const sq = game.squad;
+  let best = 1.6, soldier = -1;
+  sq.members.forEach((m, i) => { const d = Math.hypot(m.pos.x - p.x, m.pos.z - p.z); if (m.alive && d < best) { best = d; soldier = i; } });
+  if (soldier >= 0) { sq.select(soldier); return; }
+  let alien = -1;
+  best = 2.5;
+  for (const a of game.aliens) {
+    if (!a.alive) continue;
+    const at = a.visible ? a.pos : a.lastSeenFor < tuning.stealth.lastKnownSeconds ? a.lastSeenPos : null;
+    if (!at) continue;
+    const d = Math.hypot(at.x - p.x, at.z - p.z);
+    if (d < best) { best = d; alien = a.id; }
+  }
+  if (alien >= 0) sq.orderTarget(sq.active, sq.leader.targetId === alien ? null : alien);
+}
 canvas.addEventListener("pointercancel", () => { dragging = null; firing = false; canvas.style.cursor = ""; });
 canvas.addEventListener("pointerleave", () => { pointerOnCanvas = false; firing = false; });
 window.addEventListener("blur", () => { keys.clear(); firing = false; });
@@ -338,6 +489,11 @@ function present(ev: GameEvent) {
     case "noise": if (ev.fromSquad) effects.noise(ev.noise, ev.noise.radius, ev.noise.kind); break;
     case "throw": effects.throwable(ev.kind, ev.from, ev.to, ev.flight, ev.kind === "charge" ? tuning.throwables.chargeFuseSeconds : tuning.throwables.distractionBeeps); break;
     case "explosion": effects.explosion(ev.at, ev.radius); break;
+    case "beaconDisabled":
+      effects.explosion(ev.at, 3);
+      hud?.banner("Beacon disabled!", "They know you're here – get to the extraction zone");
+      break;
+    case "missionEnd": hud?.banner(ev.success ? "Extracted!" : "Squad lost"); break;
     default: break;
   }
 }
@@ -345,7 +501,10 @@ function present(ev: GameEvent) {
 // ---------------------------------------------------------------- loop
 const raycaster = new Raycaster();
 const groundPlane = new Plane(new Vector3(0, 1, 0), -tuning.combat.muzzleHeight); // aim at chest height
+const floorPlane = new Plane(new Vector3(0, 1, 0), 0);
 const aimHit = new Vector3();
+const toNdc = new Vector3(), toNdc2 = new Vector3();
+let simTime = 0;
 const focus = new Vector3();
 let last = performance.now();
 let fpsAcc = 0, fpsFrames = 0, time = 0;
@@ -355,7 +514,18 @@ function frame(now: number) {
   last = now;
   time += dt;
 
-  if (playing && game) {
+  const running = playing && !!game && !paused;
+  const simDt = running ? dt : 0;
+  simTime += simDt;
+  if (playing && game && paused) {
+    // Paused: time stands still, WASD pans the camera so you can give orders further away.
+    const f = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
+    const r = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+    const yaw = stage.rig.yawRad, sp = tuning.pause.panSpeed * dt;
+    stage.rig.target.x += (r * Math.cos(yaw) - f * Math.sin(yaw)) * sp;
+    stage.rig.target.z += (-r * Math.sin(yaw) - f * Math.cos(yaw)) * sp;
+  }
+  if (running && game) {
     const f = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
     const r = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
     const yaw = stage.rig.yawRad;
@@ -364,22 +534,27 @@ function frame(now: number) {
       moveZ: -r * Math.sin(yaw) - f * Math.cos(yaw),
       aim: dragging ? null : aimPoint(),
       fire: (firing && !dragging) || !!debugAim,
+      interact: keys.has("KeyE"),
     });
     for (const ev of events) present(ev);
     const L = game.squad.leader;
     stage.rig.target.set(L.pos.x, 0, L.pos.z);
-    hud?.setAlert(game.alertLevel());
-    const td = game.takedownTarget();
-    hud?.setPrompt(td ? (L.id === "ghost" ? "F – silent takedown" : "F – takedown") : null);
-  } else if (!level) {
+    if (game.mission.over && endIn < 0) endIn = 1.4;
+  }
+  if (endIn >= 0) {
+    endIn -= dt;
+    if (endIn < 0 && !closeEnd) showEnd();
+  }
+  if (playing && game) updateMissionHud(game); else if (!level) {
     stage.rig.target.set(Math.sin(time * 0.1) * 30, 0, Math.cos(time * 0.1) * 30);
   }
 
   view?.update(time, dt);
-  squadView?.update(dt, time);
-  alienView?.update(time);
+  squadView?.update(simDt, time);
+  alienView?.update(simTime);
   cones?.update();
-  effects?.update(dt);
+  orders?.update(time, paused);
+  effects?.update(simDt);
   stage.render(dt);
   if (view && playing && game) {
     const L = game.squad.leader;
@@ -399,5 +574,29 @@ function frame(now: number) {
   }
   requestAnimationFrame(frame);
 }
+function updateMissionHud(g: GameSession) {
+  const M = g.mission, L = g.squad.leader;
+  view?.setMission(M.beaconProgress, M.working, M.phase !== "beacon");
+  hud?.setAlert(g.alertLevel());
+  hud?.setObjective(M.objectiveText());
+  const act = M.interaction(g.squad);
+  if (act) hud?.setPrompt(act.label, act.progress);
+  else {
+    const td = g.takedownTarget();
+    hud?.setPrompt(td ? (L.id === "ghost" ? "F – silent takedown" : "F – takedown") : null);
+  }
+  // Compass: screen direction from the active soldier to the current objective.
+  const t = M.target;
+  if (!t) return hud?.setCompass(null, 0, "");
+  const cam = stage.rig.camera;
+  toNdc.set(L.pos.x, 0, L.pos.z).project(cam);
+  toNdc2.set(t.x, 0, t.z).project(cam);
+  const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+  const ang = Math.atan2((toNdc2.x - toNdc.x) * aspect, toNdc2.y - toNdc.y);
+  hud?.setCompass(ang, Math.hypot(t.x - L.pos.x, t.z - L.pos.z), M.phase === "beacon" ? "BEACON" : "EXTRACTION");
+}
+
 requestAnimationFrame(frame);
-toStart();
+const linked = linkFromUrl();
+if (linked) loadLocation(linked, linked.seed);
+else toStart();

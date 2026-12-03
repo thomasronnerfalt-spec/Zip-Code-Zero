@@ -130,7 +130,13 @@ export function makeAlienBrute(): Group {
 }
 
 /** Alien beacon (mission objective): base + floating crystal + pulsing ground ring. */
-export function makeBeacon(): { group: Group; update: (t: number) => void } {
+export interface BeaconModel {
+  group: Group;
+  update: (t: number) => void;
+  /** progress 0..1 while being disabled, working = E held right now, disabled = done. */
+  setState: (progress: number, working: boolean, disabled: boolean) => void;
+}
+export function makeBeacon(): BeaconModel {
   const g = new Group();
   const base = new Mesh(new CylinderGeometry(1.4, 1.8, 0.6, 8), toon(0x4b3d6e));
   base.position.y = 0.3;
@@ -139,22 +145,54 @@ export function makeBeacon(): { group: Group; update: (t: number) => void } {
   const ring = new Mesh(new RingGeometry(2.6, 3.0, 40), new MeshBasicMaterial({ color: 0x9bff6a, transparent: true, opacity: 0.6, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.09;
-  g.add(base, crystal, ring);
+  // Progress arc on the ground (grows while the squad works on it).
+  const arcMat = new MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.9, depthWrite: false });
+  const arc = new Mesh(new RingGeometry(2.0, 2.45, 48, 1, 0, 0.001), arcMat);
+  arc.rotation.x = -Math.PI / 2;
+  arc.position.y = 0.21;
+  g.add(base, crystal, ring, arc);
   shadowed(g);
+  const cMat = crystal.material as MeshToonMaterial;
+  let progress = 0, working = false, disabled = false, fall = 0;
   return {
     group: g,
     update(t) {
-      crystal.position.y = 2.6 + Math.sin(t * 2) * 0.25;
-      crystal.rotation.y = t * 1.2;
-      const s = 1 + ((t * 0.6) % 1) * 0.8;
+      if (disabled) {
+        // Shut down: the crystal drops onto the base, goes dark and stops pulsing.
+        fall = Math.min(1, fall + 0.03);
+        crystal.position.y = 2.6 - fall * 1.6;
+        crystal.rotation.z = fall * 0.6;
+        cMat.emissiveIntensity = 0.8 * (1 - fall);
+        cMat.color.setHex(0x55606a);
+        ring.visible = false;
+        arc.visible = false;
+        return;
+      }
+      const speed = working ? 6 : 1.2;
+      crystal.position.y = 2.6 + Math.sin(t * 2) * 0.25 + (working ? Math.sin(t * 40) * 0.05 : 0);
+      crystal.rotation.y = t * speed;
+      cMat.emissiveIntensity = 0.8 + (working ? 0.6 + Math.sin(t * 20) * 0.4 : 0);
+      const rate = working ? 1.8 : 0.6;
+      const s = 1 + ((t * rate) % 1) * 0.8;
       ring.scale.setScalar(s);
-      (ring.material as MeshBasicMaterial).opacity = 0.7 * (1 - ((t * 0.6) % 1));
+      (ring.material as MeshBasicMaterial).opacity = 0.7 * (1 - ((t * rate) % 1));
+      arc.visible = progress > 0;
+    },
+    setState(p, w, d) {
+      working = w;
+      disabled = d;
+      if (Math.abs(p - progress) > 0.004) {
+        progress = p;
+        arc.geometry.dispose();
+        const len = Math.max(0.001, p) * Math.PI * 2; // fills clockwise from the top (as seen from above)
+        arc.geometry = new RingGeometry(2.0, 2.45, 48, 1, Math.PI / 2 - len, len);
+      }
     },
   };
 }
 
 /** Extraction zone: yellow ring + pole with a flag. */
-export function makeExtraction(): { group: Group; update: (t: number) => void } {
+export function makeExtraction(): { group: Group; update: (t: number) => void; setActive: (on: boolean) => void } {
   const g = new Group();
   const disc = new Mesh(new CircleGeometry(4, 40), new MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.22, depthWrite: false }));
   disc.rotation.x = -Math.PI / 2;
@@ -168,5 +206,16 @@ export function makeExtraction(): { group: Group; update: (t: number) => void } 
   flag.position.set(0.72, 4.0, 0);
   g.add(disc, ring, pole, flag);
   pole.castShadow = flag.castShadow = true;
-  return { group: g, update(t) { flag.rotation.y = Math.sin(t * 3) * 0.25; } };
+  let active = false;
+  const discMat = disc.material as MeshBasicMaterial;
+  return {
+    group: g,
+    update(t) {
+      flag.rotation.y = Math.sin(t * 3) * 0.25;
+      // Once the beacon is down the zone pulses so it's easy to find.
+      discMat.opacity = active ? 0.25 + 0.15 * (0.5 + 0.5 * Math.sin(t * 4)) : 0.22;
+      ring.scale.setScalar(active ? 1 + 0.04 * Math.sin(t * 4) : 1);
+    },
+    setActive: (on) => { active = on; },
+  };
 }

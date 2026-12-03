@@ -1,6 +1,6 @@
 # Controls
 
-Current (milestone 5 – aliens & stealth):
+Current (milestone 6 – mission loop + tactical pause):
 
 | Input | Action |
 |---|---|
@@ -12,9 +12,11 @@ Current (milestone 5 – aliens & stealth):
 | F | Takedown – when right behind an alien that is not alerted (a prompt appears). Ghost does it silently; the others make a little noise. |
 | G | Throw a distraction toward the cursor (2 per soldier): beeps 4 times and pulls aliens within 20 m to investigate |
 | X | Brick only: throw a charge (2). Explodes after 1.5 s – area damage (also to your own squad!) and very loud |
+| E (hold) | Interact: disable the beacon (5 s) / leave from the extraction zone without the others (1.5 s). When there is nothing to interact with, E turns the camera. |
+| Space | **Tactical pause** on/off (see below) |
 | V | Toggle alien vision cones |
 | Tab / Shift+Tab, 1 2 3 | Switch active soldier (Hawk, Brick, Ghost). Downed soldiers are skipped. Clicking a squad card works too. |
-| H | Toggle the others between **follow** (formation behind the leader) and **hold** (stay where they are) |
+| H | Toggle the others between **follow** (formation behind the leader) and **hold** (stay where they are). If soldiers are parked by orders, H first calls them back. |
 | Right- or middle-drag | Look around: drag sideways to turn the camera, up/down to tilt |
 | Q / E | Snap the camera to the next 90° step |
 | Mouse wheel | Zoom |
@@ -23,6 +25,22 @@ Current (milestone 5 – aliens & stealth):
 | Report bad map | Copies location + seed + your note to the clipboard |
 
 Inactive soldiers return fire at aliens they can see – but only once the squad is in a fight (someone fired in the last 10 s, or an alien is on alert), so they never break stealth on their own.
+
+## Mission: Disable the Beacon
+
+1. Find the alien beacon (the compass at the top and the minimap show where). Stand next to it and **hold E for 5 s**. You can let go and continue later. While you work, it hums – aliens nearby come to look.
+2. When it goes down, every alien within 45 m is alerted. Run!
+3. Get to the yellow **extraction** zone. When everyone still standing is inside, the mission is won. (Or hold E in the zone to leave without the others.)
+4. All three down = mission failed. The end screen has Retry, New location and **Copy link** (the link opens straight into the same level).
+
+## Tactical pause (Space)
+
+Time stops. Then:
+- **1-3 / Tab / click a soldier** – choose who gets orders.
+- **Right-click** the ground – move order. **Shift+right-click** adds waypoints (up to 6). A right-*drag* still turns the camera.
+- **Click an alien** – that soldier focuses fire on it whenever they can see it (even while sneaking). Click it again to cancel.
+- **Del** – clear the chosen soldier's orders. **WASD** pans the camera.
+- **Space** – resume: everyone carries out their orders. Soldiers stay where their last waypoint was; press **H** to call them back. The soldier you control drops its orders as soon as you move with WASD.
 
 ## Stealth, in short
 

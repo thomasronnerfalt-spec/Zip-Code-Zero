@@ -101,6 +101,21 @@ export const tuning = {
     chargeDamage: 130, // at the centre, falls off to 30 % at the edge
     chargeNoiseM: 55,
   },
+  mission: {
+    beaconInteractM: 3.2, // stand this close to the beacon to work on it
+    beaconHoldSeconds: 5, // hold E this long to disable it (progress is kept if you let go)
+    beaconHumNoiseM: 14, // while you work on it, the beacon hums: aliens this close get suspicious
+    beaconHumEverySeconds: 1.5,
+    beaconAlarmRadiusM: 45, // when it goes down, every alien this close is alerted (the tense moment)
+    extractRadiusM: 4, // extraction zone radius (matches the ring on the ground)
+    extractHoldSeconds: 1.5, // hold E in the zone to leave without the others (all alive inside = automatic)
+    bannerSeconds: 3.5, // mission start / objective banner
+  },
+  pause: {
+    orderMaxQueue: 6, // waypoints per soldier (Shift+right-click adds one)
+    orderReachM: 0.8, // a waypoint counts as reached this close
+    panSpeed: 22, // m/s camera pan with WASD while paused
+  },
   minimap: {
     sizePx: 190,
   },

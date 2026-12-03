@@ -170,3 +170,74 @@ test("M5 stealth: cones + detection, takedown from behind, distraction, alert st
   await page.keyboard.press("KeyV");
   expect(errors).toEqual([]);
 });
+
+test("M6 mission: objective HUD, tactical pause + orders, beacon, extraction, end screen, retry", async ({ page }) => {
+  const errors = collectErrors(page);
+  page.on("dialog", (d) => d.dismiss()); // clipboard fallback prompt in headless
+  await page.goto("./");
+  await page.getByText("Dev menu").click();
+  await page.locator(`[data-fixture="city-block"]`).click();
+  await page.waitForFunction(() => window.__zcz?.state === "playing", null, { timeout: 30_000 });
+  await expect(page.locator(".hud-objective")).toContainText("Disable the alien beacon");
+  await expect(page.locator(".hud-compass")).toContainText("BEACON");
+  await expect(page.locator(".hud-banner")).toBeVisible();
+
+  // 1) Tactical pause: time stops, a right-click gives a move order, Space resumes and the soldier walks it.
+  await page.keyboard.press("Space");
+  await expect(page.locator(".hud-pause")).toBeVisible();
+  const t0 = (await page.evaluate(() => window.__zcz.mission!()))!.time;
+  const spot = (await page.evaluate(() => window.__zcz.openSpot!(10)))!;
+  await page.evaluate(([s]) => window.__zcz.orderMove!(1, s.x + s.dx * 8, s.z + s.dz * 8), [spot] as const);
+  const box = (await page.locator("#viewport canvas").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { button: "right" });
+  await page.waitForTimeout(500);
+  const paused = (await page.evaluate(() => window.__zcz.mission!()))!;
+  expect(paused.time).toBe(t0);
+  expect(paused.paused).toBe(true);
+  const snap = (await page.evaluate(() => window.__zcz.squad!()))!;
+  expect(snap.members[1]!.orders).toBe(1);
+  expect(snap.members[0]!.orders).toBe(1); // the right-click order for the active soldier
+  await page.screenshot({ path: "test-results/screenshots/m6-pause.png" });
+  await page.keyboard.press("Space");
+  await expect(page.locator(".hud-pause")).toBeHidden();
+  await page.waitForTimeout(600);
+  expect((await page.evaluate(() => window.__zcz.mission!()))!.time).toBeGreaterThan(t0);
+
+  // 2) Beacon: (aliens removed so the test is about the mission flow) hold E for 5 s next to it.
+  await page.evaluate(() => window.__zcz.clearAliens!());
+  const m = (await page.evaluate(() => window.__zcz.mission!()))!;
+  await page.evaluate(([o]) => {
+    window.__zcz.teleport!(o.x - 1.5, o.z);
+    [0, 1, 2].forEach((i) => window.__zcz.placeSoldier!(i, o.x - 1.5 - i, o.z + 1));
+  }, [m.objective] as const);
+  await expect(page.locator(".hud-prompt")).toContainText("disable the beacon");
+  await page.keyboard.down("KeyE");
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: "test-results/screenshots/m6-beacon.png" });
+  await page.waitForFunction(() => window.__zcz.mission!()!.phase === "extract", null, { timeout: 8000 });
+  await page.keyboard.up("KeyE");
+  await expect(page.locator(".hud-objective")).toContainText("extraction");
+  await expect(page.locator(".hud-compass")).toContainText("EXTRACTION");
+
+  // 3) Everyone into the zone → success → end screen.
+  await page.evaluate(([x]) => {
+    window.__zcz.teleport!(x.x, x.z);
+    [0, 1, 2].forEach((i) => window.__zcz.placeSoldier!(i, x.x + i - 1, x.z));
+  }, [m.extraction] as const);
+  await page.waitForFunction(() => window.__zcz.state === "ended", null, { timeout: 8000 });
+  await expect(page.locator(".endscreen h2")).toHaveText("Mission complete!");
+  await expect(page.locator('[data-stat="survived"]')).toHaveText("3 / 3");
+  await page.screenshot({ path: "test-results/screenshots/m6-end.png" });
+  const link = await page.evaluate(() => window.__zcz.shareLink!());
+  expect(link).toMatch(/lat=.*lon=.*seed=1/);
+  await page.getByRole("button", { name: "Copy link" }).click();
+
+  // 4) Retry starts the same level fresh.
+  await page.getByRole("button", { name: "Retry" }).click();
+  await page.waitForFunction(() => window.__zcz.state === "playing", null, { timeout: 30_000 });
+  await expect(page.locator(".endscreen")).toHaveCount(0);
+  const again = (await page.evaluate(() => window.__zcz.mission!()))!;
+  expect(again.phase).toBe("beacon");
+  expect((await page.evaluate(() => window.__zcz.aliens!()))!.alive).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});

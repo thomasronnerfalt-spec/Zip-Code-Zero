@@ -5,6 +5,7 @@ import type { Level } from "../mapgen/types";
 import { AlienDirector, type AlienEvent, type Noise } from "./alienAi";
 import { damageAlien, spawnAliens, updateAlienTimers, type Alien } from "./aliens";
 import type { ShotResult } from "./combat";
+import { Mission, type MissionEvent } from "./mission";
 import { PathBudget } from "./nav";
 import { Squad, type SoldierId, type SquadInput } from "./squad";
 import { tuning } from "./tuning";
@@ -14,6 +15,7 @@ export type ThrowKind = "distraction" | "charge";
 
 export type GameEvent =
   | AlienEvent
+  | MissionEvent
   | { type: "squadShot"; shot: ShotResult }
   | { type: "noise"; noise: Noise; fromSquad: boolean }
   | { type: "alienHit"; alienId: number; at: P }
@@ -24,6 +26,9 @@ export type GameEvent =
   | { type: "explosion"; at: P; radius: number };
 
 interface Thrown { kind: ThrowKind; from: P; to: P; t: number; landed: boolean; timer: number; beepsLeft: number; owner: SoldierId }
+
+/** Squad input plus the E key (interact: beacon / extraction). */
+export interface GameInput extends SquadInput { interact?: boolean }
 
 export type AlertLevel = "hidden" | "suspicious" | "alert";
 
@@ -39,6 +44,7 @@ export class GameSession {
   readonly squad: Squad;
   readonly aliens: Alien[];
   readonly director: AlienDirector;
+  readonly mission: Mission;
   readonly budget = new PathBudget(tuning.aliens.pathBudgetPerFrame);
   readonly thrown: Thrown[] = [];
   readonly distractions: Record<SoldierId, number>;
@@ -57,6 +63,7 @@ export class GameSession {
     this.squad.budget = this.budget;
     this.aliens = spawnAliens(level, grid, this.rng);
     this.director = new AlienDirector(grid, this.aliens, this.rng, this.budget);
+    this.mission = new Mission({ x: ob[0], z: ob[1] }, { x: level.spawns.extraction[0], z: level.spawns.extraction[1] });
     this.distractions = { hawk: TH.distractionsPerSoldier, brick: TH.distractionsPerSoldier, ghost: TH.distractionsPerSoldier };
   }
 
@@ -122,7 +129,8 @@ export class GameSession {
   }
 
   // ------------------------------------------------------------ simulation
-  update(dt: number, input: SquadInput): GameEvent[] {
+  update(dt: number, input: GameInput): GameEvent[] {
+    if (this.mission.over) return [];
     this.time += dt;
     this.budget.refill();
     const events = this.pending;
@@ -168,6 +176,17 @@ export class GameSession {
     if (this.aliens.some((a) => a.alive && a.state === "alert")) this.squad.combatFor = Math.max(this.squad.combatFor, 2);
 
     this.updateVisibility();
+
+    // mission (E at the beacon / extraction)
+    for (const ev of this.mission.update(dt, this.squad, !!input.interact)) {
+      events.push(ev);
+      if (ev.type === "beaconHum") this.makeNoise({ x: ev.at.x, z: ev.at.z, radius: tuning.mission.beaconHumNoiseM, kind: "beacon" }, true, events);
+      if (ev.type === "beaconDisabled") {
+        for (const a of this.aliens) {
+          if (a.alive && dist(a.pos, ev.at) <= tuning.mission.beaconAlarmRadiusM) this.director.goAlert(a, ev.at, null, events, false);
+        }
+      }
+    }
     return events;
   }
 

@@ -8,7 +8,7 @@ import { tuning } from "./tuning";
 
 type P = { x: number; z: number };
 
-export type NoiseKind = "step" | "shot" | "distraction" | "explosion" | "takedown";
+export type NoiseKind = "step" | "shot" | "distraction" | "explosion" | "takedown" | "beacon";
 export interface Noise { x: number; z: number; radius: number; kind: NoiseKind }
 
 export type AlienEvent =

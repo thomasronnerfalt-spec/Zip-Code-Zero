@@ -52,6 +52,8 @@ export interface LevelView {
   group: Group;
   fade: BuildingFade;
   update(t: number, dt: number): void;
+  /** Beacon progress / shutdown and the extraction pulse. */
+  setMission(progress: number, working: boolean, disabled: boolean): void;
   dispose(): void;
   stats: { drawCalls: number; triangles: number };
 }
@@ -251,6 +253,10 @@ export function buildLevelView(level: Level, grid: Grid): LevelView {
   return {
     group, fade,
     stats: { drawCalls, triangles: Math.round(triangles) },
+    setMission(progress, working, disabled) {
+      beacon.setState(progress, working, disabled);
+      extraction.setActive(disabled);
+    },
     update(t) {
       beacon.update(t);
       extraction.update(t);

@@ -28,6 +28,10 @@ export interface Soldier {
   holdPos: { x: number; z: number } | null;
   path: Vec2[] | null;
   repathIn: number;
+  /** Tactical-pause move orders, walked in order once time runs again. */
+  orders: { x: number; z: number }[];
+  /** Tactical-pause target: this alien is shot whenever it can be (even outside a fight). */
+  targetId: number | null;
 }
 
 export interface SquadInput {
@@ -73,7 +77,7 @@ export class Squad {
       const p = this.slotPoint({ x: spawn[0], z: spawn[1] }, facing, back, side) ?? { x: spawn[0], z: spawn[1] };
       return {
         ...d, pos: p, facing, hp: S.maxHp, alive: true, crouched: false, mag: d.weapon.magSize, reloadLeft: 0,
-        cooldown: 0, moving: false, holdPos: null, path: null, repathIn: i * 0.2,
+        cooldown: 0, moving: false, holdPos: null, path: null, repathIn: i * 0.2, orders: [], targetId: null,
       };
     });
   }
@@ -99,6 +103,14 @@ export class Squad {
     }
   }
   toggleMode() {
+    // In follow mode with soldiers parked by orders, H first calls them back (regroup).
+    const parked = this.members.filter((m, i) => i !== this.active && m.alive && (m.holdPos || m.orders.length));
+    if (this.mode === "follow" && parked.length) {
+      for (const m of parked) { m.holdPos = null; m.orders = []; m.path = null; }
+      this.version++;
+      return;
+    }
+    for (const m of this.members) m.orders = [];
     this.mode = this.mode === "follow" ? "hold" : "follow";
     for (const [i, m] of this.members.entries()) {
       m.holdPos = this.mode === "hold" && i !== this.active ? { ...m.pos } : null;
@@ -125,6 +137,32 @@ export class Squad {
       m.moving = false;
       if (i === this.active) this.cycle(1);
     }
+    this.version++;
+  }
+
+  /** Tactical pause: send soldier i to a point (append = queue after earlier orders). False if not walkable. */
+  orderMove(i: number, p: { x: number; z: number }, append = false): boolean {
+    const m = this.members[i];
+    if (!m || !m.alive || !this.grid.walkableAt(p.x, p.z)) return false;
+    if (!append) m.orders = [];
+    if (m.orders.length >= tuning.pause.orderMaxQueue) return false;
+    m.orders.push({ x: p.x, z: p.z });
+    m.path = null;
+    this.version++;
+    return true;
+  }
+  /** Tactical pause: soldier i focuses this alien (null clears). */
+  orderTarget(i: number, alienId: number | null) {
+    const m = this.members[i];
+    if (!m || !m.alive) return;
+    m.targetId = alienId;
+    this.version++;
+  }
+  clearOrders(i: number) {
+    const m = this.members[i];
+    if (!m) return;
+    m.orders = [];
+    m.targetId = null;
     this.version++;
   }
 
@@ -155,8 +193,11 @@ export class Squad {
       const len = Math.hypot(input.moveX, input.moveZ);
       L.moving = len > 0;
       if (L.moving) {
+        if (L.orders.length) { L.orders = []; this.version++; } // taking the controls cancels its orders
         const step = this.speedOf(L) * dt;
         moveWithCollision(this.grid, L.pos, (input.moveX / len) * step, (input.moveZ / len) * step, S.radius);
+      } else if (L.orders.length) {
+        this.walkOrders(L, dt);
       }
       // Twin-stick: face the mouse when there is one, otherwise the walking direction.
       if (input.aim && Math.hypot(input.aim.x - L.pos.x, input.aim.z - L.pos.z) > 0.5) L.facing = turn(L.facing, angleTo(L.pos, input.aim), turnK);
@@ -171,7 +212,9 @@ export class Squad {
     // ---- the others ----
     for (const [i, m] of this.members.entries()) {
       if (i === this.active || !m.alive) continue;
-      if (this.mode === "follow" && L.alive) {
+      if (m.orders.length) {
+        this.walkOrders(m, dt);
+      } else if (this.mode === "follow" && L.alive && !m.holdPos) {
         m.crouched = L.crouched;
         this.follow(m, i, L, dt);
       } else {
@@ -202,9 +245,16 @@ export class Squad {
 
   /** Inactive members: in a fight, turn to the nearest visible alien in range and shoot when lined up. */
   private autoFire(m: Soldier, aliens: Alien[], turnK: number): ShotResult | null {
-    if (this.combatFor <= 0) return null;
     let target: Alien | null = null, best = Infinity;
-    for (const a of aliens) {
+    // An ordered target is engaged whenever possible – even while sneaking (that's a deliberate choice).
+    if (m.targetId !== null) {
+      const a = aliens[m.targetId];
+      if (!a || !a.alive) { m.targetId = null; this.version++; }
+      else if (a.visible && Math.hypot(a.pos.x - m.pos.x, a.pos.z - m.pos.z) <= m.weapon.rangeM * 0.9
+        && lineOfSight(this.grid, [m.pos.x, m.pos.z], [a.pos.x, a.pos.z], BLOCK_SIGHT)) target = a;
+    }
+    if (!target && this.combatFor <= 0) return null;
+    if (!target) for (const a of aliens) {
       if (!a.alive || !a.visible) continue;
       const d = Math.hypot(a.pos.x - m.pos.x, a.pos.z - m.pos.z);
       if (d > m.weapon.rangeM * 0.9 || d >= best) continue;
@@ -217,6 +267,19 @@ export class Squad {
     m.facing = turn(m.facing, goal, turnK);
     if (Math.abs(wrap(goal - m.facing)) > (S.autoFireAimToleranceDeg * Math.PI) / 180) return null;
     return this.tryFire(m, goal, aliens);
+  }
+
+  /** Walk the queued move orders; after the last one the soldier holds there. */
+  private walkOrders(m: Soldier, dt: number) {
+    const goal = m.orders[0]!;
+    if (Math.hypot(goal.x - m.pos.x, goal.z - m.pos.z) <= tuning.pause.orderReachM) {
+      m.orders.shift();
+      m.path = null;
+      if (!m.orders.length) { m.moving = false; if (m !== this.leader) m.holdPos = { ...goal }; }
+      this.version++;
+      return;
+    }
+    this.walkToward(m, goal, this.speedOf(m), dt);
   }
 
   private follow(m: Soldier, i: number, L: Soldier, dt: number) {
@@ -271,7 +334,7 @@ export class Squad {
   snapshot() {
     return {
       active: this.active, mode: this.mode, combatFor: Math.round(this.combatFor * 10) / 10,
-      members: this.members.map((m) => ({ id: m.id, x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), hp: m.hp, alive: m.alive, mag: m.mag, crouched: m.crouched, reloading: m.reloadLeft > 0 })),
+      members: this.members.map((m) => ({ orders: m.orders.length, targetId: m.targetId, id: m.id, x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), hp: m.hp, alive: m.alive, mag: m.mag, crouched: m.crouched, reloading: m.reloadLeft > 0 })),
     };
   }
 }
