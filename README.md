@@ -4,7 +4,7 @@ A cartoony top-down squad stealth/action game that runs in the browser. Type in 
 
 Live demo: https://thomasronnerfalt-spec.github.io/Zip-Code-Zero/
 
-Status: milestones 1–7 and 9 are done (setup, map generation, level rendering, squad, aliens & stealth, mission loop + tactical pause, globe start screen + zoom-in dive with shareable links, polish + adaptive audio), plus mouse look and a minimap. M9 was done before M8 at our request; next is M8 (batch testing).
+Status: milestones 1–7 and 9 are done (setup, map generation, level rendering, squad, aliens & stealth, mission loop + tactical pause, globe start screen + zoom-in dive with shareable links, polish + adaptive audio), plus mouse look and a minimap. M9 was done before M8 at our request; next is M8 (batch testing, plus: rename Heavy to Assault, a lower camera angle, and height + bridges – see the end of `docs/spec.md`).
 
 The full spec (original brief + design update) is in [`docs/spec.md`](docs/spec.md).
 
@@ -37,7 +37,7 @@ This summarizes the design update that applies from M4 onward. Details are in `d
   - destructible cover (props are data-driven with health and cover value)
   - a light base layer and co-op
 
-**Milestones:** M4 Squad → M5 Aliens & stealth (+ visibility, goo) → M6 Mission loop + tactical pause → M7 Hook (globe + dive, URLs) → M8 Batch testing (+ tile IDs, style tags) → M9 Polish (+ audio) → M10 Mission variety + place-based play → M11 Neighboring tiles & campaign map.
+**Milestones:** M4 Squad → M5 Aliens & stealth (+ visibility, goo) → M6 Mission loop + tactical pause → M7 Hook (globe + dive, URLs) → M8 Batch testing (+ tile IDs, style tags, Heavy → Assault, lower camera angle, height + bridges) → M9 Polish (+ audio) → M10 Mission variety + place-based play → M11 Neighboring tiles & campaign map.
 
 # Development
 

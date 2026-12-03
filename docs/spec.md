@@ -306,3 +306,15 @@ Planning: build the audio system and placeholders as part of **M9 Polish** (alie
 8. **M11 Neighboring tiles & campaign map** – section 7.
 
 After each milestone: commit, push, give me a 3–5 line status and how to try it.
+
+## Additions to M8 (user request, 2026-12-03)
+
+Added to the next milestone (M8) on top of batch testing:
+
+1. **Rename the Heavy class to Assault.** Brick's role label becomes "Assault" everywhere (UI, code, docs, tests).
+2. **Lower camera angle.** Allow tilting the camera further down toward the horizon so you can see further ahead (today the mouse tilt stops at 30° above the horizon, `tuning.camera.pitchMinDeg`). Fog/draw distance and fog of war must still work at the lower angle.
+3. **Height and bridges.** Height differences are not captured the way they are in the real place, and bridges are missing because everything is flattened to one top-down level. M8 should:
+   - represent bridges (OSM `bridge=*` / `layer=*` on roads and footways) as walkable decks above what they cross, with ramps at the ends, instead of dropping them;
+   - handle what goes under them (roads/water/rails stay passable below; `tunnel=*` stays underground and is not drawn);
+   - look at representing terrain height (elevation) so slopes and levels read like the real place – decide data source and approach in DECISIONS.md (no paid services, no API keys);
+   - let the batch report flag levels with bridges/height so they can be checked.
