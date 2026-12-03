@@ -11,7 +11,7 @@ export function showHud(root: HTMLElement, o: { name: string; reportText: () => 
     <div class="hud-top"><span data-fps>– fps</span>
       <button type="button" data-report title="Copy location + seed to clipboard">Report bad map</button>
       <button type="button" data-menu>Menu</button></div>
-    <div class="hud-help">WASD move · Q/E rotate · Wheel zoom · Esc menu</div>
+    <div class="hud-help">WASD move · Mouse aim · Right-drag look around · Q/E snap 90° · Wheel zoom · Esc menu</div>
     <footer>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></footer>`;
   root.appendChild(el);
   const fpsEl = el.querySelector<HTMLElement>("[data-fps]")!;

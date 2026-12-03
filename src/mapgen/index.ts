@@ -7,3 +7,4 @@ export { SpawnError } from "./spawns";
 export * from "./net/overpass";
 export * from "./net/nominatim";
 export * from "./net/cache";
+export * from "./trim";

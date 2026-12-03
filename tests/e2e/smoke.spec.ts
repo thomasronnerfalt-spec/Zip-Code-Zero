@@ -47,3 +47,22 @@ for (const name of fixtures) {
     expect(errors).toEqual([]);
   });
 }
+
+test("right-drag orbits the camera and the minimap is shown", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("./");
+  await page.getByText("Dev menu").click();
+  await page.locator(`[data-fixture="real-stockholm-gamla-stan"]`).click();
+  await page.waitForFunction(() => window.__zcz?.state === "playing", null, { timeout: 30_000 });
+  await expect(page.locator(".minimap canvas")).toBeVisible();
+  const before = await page.evaluate(() => window.__zcz.cameraYaw!());
+  await page.mouse.move(600, 360);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(760, 330, { steps: 8 });
+  await page.mouse.up({ button: "right" });
+  await page.waitForTimeout(400);
+  const after = await page.evaluate(() => window.__zcz.cameraYaw!());
+  expect(Math.abs(after - before)).toBeGreaterThan(0.5);
+  await page.screenshot({ path: "test-results/screenshots/orbit-minimap.png" });
+  expect(errors).toEqual([]);
+});

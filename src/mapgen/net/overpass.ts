@@ -63,6 +63,8 @@ export interface FetchOverpassOptions {
   fetchImpl?: typeof fetch;
   headers?: Record<string, string>;
   onStatus?: (msg: string) => void;
+  /** Applied to fresh responses before caching (e.g. trimOsm to drop far-away geometry). */
+  postProcess?: (data: OverpassResponse) => OverpassResponse;
 }
 
 /**
@@ -87,8 +89,9 @@ export async function fetchOverpass(
     }
     try {
       const { text, host } = await hedged(mirrors, query, o, errors);
-      const data = JSON.parse(text) as OverpassResponse;
-      await o.cache?.set(key, text).catch(() => undefined);
+      let data = JSON.parse(text) as OverpassResponse;
+      if (o.postProcess) data = o.postProcess(data);
+      await o.cache?.set(key, o.postProcess ? JSON.stringify(data) : text).catch(() => undefined);
       return { data, fromCache: false, host };
     } catch {
       // every mirror failed this round

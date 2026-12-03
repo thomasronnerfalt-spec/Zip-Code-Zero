@@ -36,7 +36,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .dev button { background: var(--alien); color: var(--ink); }
 footer { position: absolute; right: 8px; bottom: 6px; font-size: 12px; background: rgba(255,255,255,0.75); padding: 2px 6px; border-radius: 6px; }
 
-.hud { position: absolute; inset: 0; pointer-events: none; }
+/* The HUD covers the screen but must let mouse input through to the 3D view (id selector above would win otherwise). */
+#ui > .hud { position: absolute; inset: 0; pointer-events: none; }
 .hud a { pointer-events: auto; }
 .hud-top { position: absolute; top: 10px; right: 12px; font: 700 13px ui-monospace, monospace; background: rgba(255,255,255,0.8); padding: 4px 8px; border-radius: 8px; }
 .hud-help { position: absolute; left: 12px; bottom: 10px; font-size: 13px; background: rgba(255,255,255,0.8); padding: 4px 10px; border-radius: 8px; }
@@ -70,3 +71,8 @@ button.secondary { background: #fff; color: var(--ink); }
 .hud-title { position: absolute; top: 10px; left: 12px; font-weight: 800; background: rgba(255,255,255,0.85); padding: 4px 10px; border-radius: 8px; border: 2px solid var(--ink); }
 .hud-top { display: flex; gap: 6px; align-items: center; }
 .hud-top button { pointer-events: auto; font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #fff; color: var(--ink); }
+
+/* ---- minimap ---- */
+.minimap { position: absolute; right: 12px; bottom: 34px; border: 3px solid var(--ink); border-radius: 12px; overflow: hidden; background: #e4e8cc; box-shadow: 0 4px 0 rgba(0,0,0,0.18); }
+.minimap canvas { display: block; }
+.minimap-n { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font: 800 11px system-ui, sans-serif; color: var(--ink); background: rgba(255,255,255,0.85); padding: 0 5px; border-radius: 6px; }

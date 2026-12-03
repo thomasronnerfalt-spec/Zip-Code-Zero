@@ -37,3 +37,10 @@ Choices made while building the demo, and why. Newest at the bottom.
 - **Featured locations are already clickable** (useful for testing live fetches); the polished versions arrive with M7.
 - **Debug hook** `window.__zcz` adds `level` stats, `setCameraDistance()` and `teleport()` for screenshots.
 - **Headless FPS** (software GL) is ~20–27 fps on all fixtures with ~95–120 draw calls and 20–65k triangles; hardware should be far above 60.
+
+## After M3 – user requests (Gamla stan fixture, mouse look, minimap)
+
+- **`trimOsm` clips big multipolygons to the play area + 60 m before caching.** Gamla stan's raw Overpass answer was 8 MB because Mälaren's polygon has ~100 000 nodes; trimmed it is 419 KB and generates the same level (same counts and spawns, coordinates within 1 cm). Live loads use it through `fetchOverpass({ postProcess })`, so the IndexedDB cache stays small and generation drops from ~500 ms to ~65 ms there. The download itself is still big for lake/sea areas – fixing that needs a different Overpass output mode (`out geom` with a bbox) and is left for M8.
+- **Mouse look = right- or middle-drag orbit** (left button stays free for orders in M4). Drag turns freely and tilts between 30° and 82°; Q/E snap to the next 90° from wherever the camera points. The soldier faces the cursor when standing still – this will become the facing/vision direction later.
+- **HUD pointer bug fixed:** `#ui > *` (id specificity) overrode `.hud { pointer-events: none }`, so the full-screen HUD swallowed all mouse input over the 3D view – this is also why the mouse wheel zoom did not work in M3.
+- **Minimap** is a north-up 2D canvas of the whole level (static layer drawn once), with the player arrow, the camera's ground footprint, beacon and exit. Aliens are intentionally hidden.
