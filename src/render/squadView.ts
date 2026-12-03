@@ -23,7 +23,7 @@ export class SquadView {
     this.rings = squad.members.map((m) => {
       const ring = new Mesh(new RingGeometry(0.75, 0.95, 32), new MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.9, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.1;
+      ring.position.y = 0.2;
       this.group.add(ring);
       return ring;
     });

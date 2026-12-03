@@ -17,6 +17,8 @@ export interface ShotResult {
   hits: number;
   noiseM: number;
   origin: { x: number; z: number };
+  /** Ids of aliens struck (one entry per pellet that hit). */
+  hitIds: number[];
   /** Set by Squad: which soldier fired. */
   shooterId?: string;
 }
@@ -31,7 +33,7 @@ export function fireWeapon(
   aliens: Alien[], random: () => number = Math.random,
 ): ShotResult {
   const C = tuning.combat;
-  const out: ShotResult = { tracers: [], kills: 0, hits: 0, noiseM: weapon.noiseM, origin: { ...from } };
+  const out: ShotResult = { tracers: [], kills: 0, hits: 0, hitIds: [], noiseM: weapon.noiseM, origin: { ...from } };
   for (let p = 0; p < weapon.pellets; p++) {
     const a = angle + (random() * 2 - 1) * weapon.spreadRad * spreadFactor;
     const dx = Math.sin(a), dz = Math.cos(a);
@@ -57,6 +59,7 @@ export function fireWeapon(
     }
     if (best) {
       out.hits++;
+      out.hitIds.push(best.id);
       if (damageAlien(best, weapon.damage)) out.kills++;
     }
     out.tracers.push({ from: { ...from }, to: { x: from.x + dx * bestT, z: from.z + dz * bestT }, hit });

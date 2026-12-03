@@ -8,6 +8,7 @@ import { generateLevel } from "../../src/mapgen/generate";
 import { BLOCK_MOVE, BLOCK_SIGHT, Grid } from "../../src/mapgen/grid";
 import { raycast } from "../../src/mapgen/pathfind";
 import { loadFixture } from "./fixtures";
+import { makeAlien } from "./helpers";
 
 const idle: SquadInput = { moveX: 0, moveZ: 0, aim: null, fire: false };
 const fixed = () => 0.5; // "random" that gives zero spread and never triggers cover soak (0.5 < 0.5 is false)
@@ -21,9 +22,7 @@ function wallGrid() {
   for (let iz = 0; iz < g.size; iz++) for (let ix = 60; ix < 62; ix++) g.flags[g.idx(ix, iz)] = BLOCK_MOVE | BLOCK_SIGHT;
   return g;
 }
-const alienAt = (x: number, z: number, id = 0): Alien => ({
-  id, kind: "drone", pos: { x, z }, facing: 0, hp: 60, maxHp: 60, radius: 0.7, alive: true, deadFor: -1, hitFor: 99,
-});
+const alienAt = (x: number, z: number, id = 0): Alien => makeAlien(x, z, 0, "drone", id);
 function run(s: Squad, seconds: number, input: SquadInput = idle, aliens: Alien[] = []) {
   const dt = 1 / 60;
   for (let t = 0; t < seconds; t += dt) s.update(dt, input, aliens);
@@ -155,6 +154,7 @@ describe("Squad", () => {
     const { level } = generateLevel(f, { lat: f.meta.lat, lon: f.meta.lon, sizeM: 400, seed: 1, generated: "x" });
     const aliens = spawnAliens(level);
     expect(aliens).toHaveLength(level.spawns.aliens.length);
-    expect(aliens.every((x) => x.alive && x.hp === tuning.aliens.droneHp)).toBe(true);
+    expect(aliens.every((x) => x.alive && x.hp === tuning.aliens[x.kind].hp)).toBe(true);
+    expect(aliens.some((x) => x.kind === "brute")).toBe(true);
   });
 });

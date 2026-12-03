@@ -64,3 +64,18 @@ Choices made while building the demo, and why. Newest at the bottom.
 - **Aliens in M4** are static targets with HP (drone 60). On death they flash green and shrink/sink away (placeholder for the M5 goo + dissolve).
 - **E is both "rotate camera" and (from M6) "interact".** Planned: E interacts when something interactable is in reach, otherwise rotates.
 - **Debug hook** adds `squad()`, `aliens()`, `damage(i, hp)` and `fireAt(point|null)` for Playwright.
+
+## Milestone 5 – Aliens & stealth
+
+- **Structure.** `alienAi.ts` (perception + state machine), `session.ts` (one level: squad + aliens + noise + visibility + takedowns + throwables, returns events), `nav.ts` (shared walking: straight when a body-wide line is clear, else A*; a shared **path budget** of 3 A* searches per frame staggers requests). All pure logic and unit-tested; the renderer only consumes state and events.
+- **Two alien types.** Drones (60 HP) patrol 4-point routes of reachable points around their spawn and shoot from range (keep ~9 m away). Brutes (180 HP) are the ~30 % of spawns nearest the beacon; they guard (stand, look one way then the other) and smash at melee range. Numbers in `tuning.ts`.
+- **States:** patrol → suspicious (investigate what it saw/heard, look around) → alert (chase/attack, sees 35 % farther and wider) → search (last known position + random nearby spots for 10 s) → patrol. A fresh alert **calls** nearby aliens (drone shriek 30 m, brute roar 15 m), who come to the spot alerted.
+- **Detection meter** per alien: rate = base × distance (closer = faster) × cone position (centre fastest) × posture (crouch 0.45) × motion (moving 1.25, still 0.8). Outside the cone only a slow 2 m "feel". Suspicious at 0.35, alert at 1, decays when unseen. **Crouching with low cover between you and the alien (within 1.6 m) hides you completely** – the core stealth move. The same rule halves alien hit chance.
+- **Noise** events with a radius: footsteps (standing walk), shots (per weapon), takedowns, distraction beeps, explosions. Aliens inside the radius investigate; close to a shot/explosion (60 % of the radius) they go straight to alert. Squad noises are drawn as expanding rings so you see the stealth cost.
+- **Fog of war (design update §3).** Streets/buildings are always visible. An alien is drawn only while a squad member has line of sight (≤ 60 m) or it is tagged; otherwise a fading see-through silhouette stays at the last known position for 10 s. Vision cones are only drawn for visible aliens (a cone would give a hidden alien away).
+- **Abilities.** Hawk: hits **tag** aliens for 10 s (visible through walls, drawn on top). Brick: **charge** (X, 2) – thrown, 1.5 s fuse, 5 m blast with falloff that also hurts the squad, very loud. Ghost: fastest crouch and **silent takedowns**. Everyone: **takedown** (F) from behind an unaware alien within 1.8 m, **distraction** (G, 2 each).
+- **Keys:** X for Brick's charge (Space stays reserved for tactical pause in M6), V toggles cones.
+- **Tone (design update §4).** No blood: hits splash green/purple goo droplets and leave goo splats that fade; dead aliens glow and dissolve. Downed soldiers lie greyed out with a red ring.
+- **Followers in a fight:** "fight" now also means any alien is on alert, so the squad backs you up as soon as you're spotted – which often means a spotted drone is shot down a second later. Feels right; revisit in M9 tuning.
+- **Ground overlays raised** (rings 0.2 m, cones 0.16 m) to avoid z-fighting with footways at far zoom.
+- **Alien sounds as early warning** (design update §6b) need the audio system, which comes in M9.

@@ -93,3 +93,12 @@ button.secondary { background: #fff; color: var(--ink); }
 .sq-reload span { display: block; height: 100%; width: 0; background: var(--c); }
 .sq-tags { grid-area: tags; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: #b0562b; min-height: 0; }
 .sq-mode { font: 800 11px system-ui, sans-serif; letter-spacing: 1px; background: rgba(255,255,255,0.82); border-radius: 8px; padding: 3px 8px; align-self: flex-start; }
+
+/* ---- M5: alert status, prompt, items ---- */
+.hud-alert { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); font: 900 14px system-ui, sans-serif; letter-spacing: 3px; padding: 5px 16px; border-radius: 999px; border: 2px solid var(--ink); background: #d9f5d2; color: #1d5a24; }
+.hud-alert.suspicious { background: #fff1b8; color: #7a5a00; }
+.hud-alert.alert { background: #ff5a4a; color: #fff; animation: pulse 0.6s infinite alternate; }
+@keyframes pulse { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.08); } }
+.hud-prompt { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); font: 800 15px system-ui, sans-serif; background: #1d1d26; color: #9bff6a; padding: 6px 14px; border-radius: 10px; }
+.sq-tags { display: flex; justify-content: space-between; }
+.sq-items { color: var(--ink); opacity: 0.7; letter-spacing: 0; }

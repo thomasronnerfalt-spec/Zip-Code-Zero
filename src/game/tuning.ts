@@ -40,9 +40,66 @@ export const tuning = {
     muzzleHeight: 1.1,
   },
   aliens: {
-    droneHp: 60,
-    droneRadius: 0.7,
-    dissolveSeconds: 0.8,
+    dissolveSeconds: 0.9,
+    bruteShare: 0.3, // fraction of aliens that are brutes (the ones nearest the objective)
+    repathSeconds: 0.8,
+    pathBudgetPerFrame: 3, // max A* searches per frame for everyone
+    drone: {
+      hp: 60, radius: 0.7,
+      patrolSpeed: 1.6, investigateSpeed: 2.2, chaseSpeed: 3.6,
+      visionRange: 18, visionHalfAngleDeg: 50,
+      attackRange: 20, keepDistance: 9, damage: 8, attackInterval: 1.1,
+      callRadius: 30, // alert shriek: alerts other aliens this close
+    },
+    brute: {
+      hp: 180, radius: 0.95,
+      patrolSpeed: 1.2, investigateSpeed: 1.8, chaseSpeed: 3.0,
+      visionRange: 14, visionHalfAngleDeg: 40,
+      attackRange: 2.0, keepDistance: 0, damage: 26, attackInterval: 1.4,
+      callRadius: 15, // roar
+    },
+    patrolPoints: 4, // waypoints per drone route
+    patrolRadius: 28, // meters around the spawn
+    patrolWaitSeconds: 2.5,
+    guardTurnSeconds: 4, // brutes on guard look the other way this often
+    hitChanceNear: 0.75, // alien shot hit chance at 0 m ...
+    hitChanceFar: 0.25, // ... and at attackRange
+    hitChanceCoverFactor: 0.5, // crouched behind low cover
+  },
+  stealth: {
+    detectRate: 1.1, // detection meter per second at medium distance, standing, cone centre
+    suspiciousAt: 0.35, // meter level that makes an alien investigate
+    decayPerSecond: 0.12,
+    crouchFactor: 0.45,
+    movingFactor: 1.25,
+    stillFactor: 0.8,
+    nearAllAroundM: 2.0, // within this distance aliens notice you even outside the cone (slowly)
+    alertedVisionFactor: 1.35, // alerted aliens see farther and wider
+    loseTargetSeconds: 2.5, // alert -> search after not seeing anyone this long
+    searchSeconds: 10,
+    suspiciousMaxSeconds: 12,
+    lookAroundSeconds: 3,
+    footstepNoiseM: 4, // walking upright; crouching is silent
+    footstepEverySeconds: 0.5,
+    shotAlertFraction: 0.6, // aliens within this fraction of a shot noise radius go straight to alert
+    playerVisionM: 60, // squad sees aliens within this range with line of sight
+    lastKnownSeconds: 10, // silhouette at last known position fades out after this
+    takedownRangeM: 1.8,
+    takedownBehindDeg: 110, // angle between alien facing and the attacker that counts as "behind"
+    takedownNoiseM: 6, // Ghost takedowns are silent
+    tagSeconds: 10, // Hawk: aliens he hits stay visible this long
+  },
+  throwables: {
+    maxThrowM: 18,
+    flightSeconds: 0.7,
+    distractionsPerSoldier: 2,
+    distractionNoiseM: 20,
+    distractionBeeps: 4, // one noise pulse per second
+    chargesBrick: 2,
+    chargeFuseSeconds: 1.5,
+    chargeRadiusM: 5,
+    chargeDamage: 130, // at the centre, falls off to 30 % at the edge
+    chargeNoiseM: 55,
   },
   minimap: {
     sizePx: 190,

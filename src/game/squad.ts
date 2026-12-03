@@ -1,9 +1,10 @@
 import { BLOCK_SIGHT, type Grid } from "../mapgen/grid";
-import { findPath, lineOfSight, walkableLine } from "../mapgen/pathfind";
+import { lineOfSight, walkableLine } from "../mapgen/pathfind";
 import type { Vec2 } from "../mapgen/types";
 import type { Alien } from "./aliens";
 import { fireWeapon, type ShotResult } from "./combat";
 import { moveWithCollision } from "./explore";
+import { stepToward, type PathBudget } from "./nav";
 import { tuning } from "./tuning";
 import { WEAPONS, type WeaponDef } from "./weapons";
 
@@ -46,12 +47,6 @@ export const SQUAD_DEFS: { id: SoldierId; name: string; role: string; color: num
 
 const S = tuning.squad;
 const angleTo = (from: { x: number; z: number }, to: { x: number; z: number }) => Math.atan2(to.x - from.x, to.z - from.z);
-/** Walkable for a body of radius r: the centre line and two lines offset sideways by r. */
-function wideLine(g: Grid, a: Vec2, b: Vec2, r = S.radius + 0.1) {
-  const dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz) || 1;
-  const ox = (-dz / d) * r, oz = (dx / d) * r;
-  return walkableLine(g, a, b) && walkableLine(g, [a[0] + ox, a[1] + oz], [b[0] + ox, b[1] + oz]) && walkableLine(g, [a[0] - ox, a[1] - oz], [b[0] - ox, b[1] - oz]);
-}
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const turn = (cur: number, goal: number, k: number) => cur + wrap(goal - cur) * k;
 
@@ -68,6 +63,8 @@ export class Squad {
   /** Monotonic counter, bumped whenever something the HUD shows changes. */
   version = 0;
   private time = 0;
+  /** Optional shared A* budget (set by the game session). */
+  budget?: PathBudget;
 
   constructor(private readonly grid: Grid, spawn: Vec2, facing: number, private readonly random: () => number = Math.random) {
     // Spawn in a little triangle behind the leader, on walkable cells.
@@ -208,7 +205,7 @@ export class Squad {
     if (this.combatFor <= 0) return null;
     let target: Alien | null = null, best = Infinity;
     for (const a of aliens) {
-      if (!a.alive) continue;
+      if (!a.alive || !a.visible) continue;
       const d = Math.hypot(a.pos.x - m.pos.x, a.pos.z - m.pos.z);
       if (d > m.weapon.rangeM * 0.9 || d >= best) continue;
       if (!lineOfSight(this.grid, [m.pos.x, m.pos.z], [a.pos.x, a.pos.z], BLOCK_SIGHT)) continue;
@@ -241,30 +238,9 @@ export class Squad {
 
   /** Move toward a point: straight if the line is walkable, else along a (periodically refreshed) A* path. */
   private walkToward(m: Soldier, goal: { x: number; z: number }, speed: number, dt: number) {
-    m.repathIn -= dt;
-    let target = goal;
-    const here: Vec2 = [m.pos.x, m.pos.z];
-    if (!wideLine(this.grid, here, [goal.x, goal.z])) {
-      if (!m.path || m.repathIn <= 0) {
-        m.path = findPath(this.grid, here, [goal.x, goal.z]);
-        m.repathIn = S.repathSeconds;
-      }
-      // Skip waypoints we can already see past.
-      while (m.path && m.path.length > 1 && wideLine(this.grid, here, m.path[1]!)) m.path.shift();
-      const wp = m.path?.[0];
-      if (wp) {
-        target = { x: wp[0], z: wp[1] };
-        if (Math.hypot(wp[0] - m.pos.x, wp[1] - m.pos.z) < 0.35) m.path!.shift();
-      }
-    } else {
-      m.path = null;
-    }
-    const dx = target.x - m.pos.x, dz = target.z - m.pos.z, d = Math.hypot(dx, dz);
-    if (d < 1e-3) { m.moving = false; return; }
-    const step = Math.min(d, speed * dt);
-    moveWithCollision(this.grid, m.pos, (dx / d) * step, (dz / d) * step, S.radius);
-    m.moving = true;
-    if (this.combatFor <= 0) m.facing = turn(m.facing, Math.atan2(dx, dz), 1 - Math.exp(-S.turnSharpness * dt));
+    const r = stepToward(this.grid, m, goal, speed, dt, S.radius, S.repathSeconds, this.budget);
+    m.moving = r.moved;
+    if (r.moved && this.combatFor <= 0) m.facing = turn(m.facing, Math.atan2(r.dirX, r.dirZ), 1 - Math.exp(-S.turnSharpness * dt));
   }
 
   /** Soft push so soldiers don't stand inside each other. */

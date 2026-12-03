@@ -8,7 +8,7 @@ export interface SquadPanel { update(): void; remove(): void }
  * Bottom-left squad cards: name/role, health bar, ammo (with reload bar), crouch, plus the follow/hold mode.
  * Clicking a card selects that soldier. Rebuilt only when squad.version changes; reload bars update every frame.
  */
-export function showSquadPanel(root: HTMLElement, squad: Squad): SquadPanel {
+export function showSquadPanel(root: HTMLElement, squad: Squad, items: (i: number) => string = () => ""): SquadPanel {
   const el = document.createElement("div");
   el.className = "squad";
   el.innerHTML = `
@@ -18,7 +18,7 @@ export function showSquadPanel(root: HTMLElement, squad: Squad): SquadPanel {
         <span class="sq-name">${m.name} <small>${m.role}</small></span>
         <span class="sq-hp"><span data-hp></span></span>
         <span class="sq-ammo"><span data-ammo></span> <small>${m.weapon.name}</small><span class="sq-reload"><span data-reload></span></span></span>
-        <span class="sq-tags" data-tags></span>
+        <span class="sq-tags"><span data-tags></span><span class="sq-items" data-items></span></span>
       </button>`).join("")}
     <div class="sq-mode" data-mode></div>`;
   root.appendChild(el);
@@ -43,6 +43,7 @@ export function showSquadPanel(root: HTMLElement, squad: Squad): SquadPanel {
         card.querySelector<HTMLElement>("[data-hp]")!.style.width = `${m.hp}%`;
         card.querySelector<HTMLElement>("[data-ammo]")!.textContent = m.alive ? `${m.mag}/${m.weapon.magSize}` : "–";
         card.querySelector<HTMLElement>("[data-tags]")!.textContent = !m.alive ? "DOWN" : m.reloadLeft > 0 ? "RELOADING" : m.crouched ? "CROUCHED" : "";
+        card.querySelector<HTMLElement>("[data-items]")!.textContent = m.alive ? items(i) : "";
       });
       modeEl.textContent = squad.mode === "follow" ? "Squad: FOLLOW  (H to hold)" : "Squad: HOLD  (H to follow)";
     },

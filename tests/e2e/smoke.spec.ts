@@ -97,10 +97,14 @@ test("M4 squad: switch, crouch, follow/hold, shoot an alien", async ({ page }) =
   await page.keyboard.press("KeyC");
   await page.keyboard.press("Digit1");
 
-  // shoot the nearest alien with Hawk from 8 m away
-  const target = (await page.evaluate(() => window.__zcz.aliens!().nearest))!;
+  // shoot a drone with Hawk from 8 m away (placed on an open stretch, looking away)
+  const spot = (await page.evaluate(() => window.__zcz.openSpot!(10)))!;
+  expect(spot).not.toBeNull();
+  const drone = (await page.evaluate(() => window.__zcz.aliens!().list.find((a) => a.kind === "drone" && a.alive)))!;
+  const target = { x: spot.x + spot.dx * 8, z: spot.z + spot.dz * 8 };
+  await page.evaluate(([s, t, id, f]) => { window.__zcz.teleport!(s.x, s.z); window.__zcz.placeAlien!(id, t.x, t.z, f); },
+    [spot, target, drone.id, Math.atan2(spot.dx, spot.dz)] as const);
   const before = await page.evaluate(() => window.__zcz.aliens!().alive);
-  await page.evaluate((t) => window.__zcz.teleport!(t.x, t.z + 8), target);
   await page.waitForTimeout(300);
   await page.evaluate((t) => window.__zcz.fireAt!(t), target);
   await page.waitForTimeout(1500);
@@ -118,5 +122,51 @@ test("M4 squad: switch, crouch, follow/hold, shoot an alien", async ({ page }) =
   await expect(page.locator(".sq-card.active")).toContainText("Ghost");
   await page.waitForTimeout(500);
   await page.screenshot({ path: "test-results/screenshots/m4-squad.png" });
+  expect(errors).toEqual([]);
+});
+
+test("M5 stealth: cones + detection, takedown from behind, distraction, alert status", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("./");
+  await page.getByText("Dev menu").click();
+  await page.locator(`[data-fixture="city-block"]`).click();
+  await page.waitForFunction(() => window.__zcz?.state === "playing", null, { timeout: 30_000 });
+  await expect(page.locator(".hud-alert")).toHaveText("HIDDEN");
+
+  const spot = (await page.evaluate(() => window.__zcz.openSpot!(14)))!;
+  const drones = (await page.evaluate(() => window.__zcz.aliens!().list.filter((a) => a.kind === "drone" && a.alive)))!;
+  const [d1, d2] = [drones[0]!, drones[1]!];
+  const face = Math.atan2(spot.dx, spot.dz); // direction along the open stretch
+
+  // 1) Takedown: drone 1.2 m ahead of Hawk, looking away from him.
+  await page.keyboard.press("KeyC"); // sneak: crouched
+  await page.evaluate(([s, id, f]) => {
+    window.__zcz.teleport!(s.x, s.z);
+    window.__zcz.placeAlien!(id, s.x + s.dx * 1.3, s.z + s.dz * 1.3, f);
+  }, [spot, d1.id, face] as const);
+  await page.keyboard.press("KeyH"); // others hold so they don't wander into the drone's view
+  await expect(page.locator(".hud-prompt")).toContainText("takedown");
+  await page.keyboard.press("KeyF");
+  await page.waitForTimeout(400);
+  expect((await page.evaluate(() => window.__zcz.stats!()))!.takedowns).toBe(1);
+
+  await page.keyboard.press("KeyC"); // stand up again
+  // 2) Detection: a drone 12 m ahead looking straight at the squad → suspicious → ALERT.
+  await page.evaluate(([s, id, f]) => window.__zcz.placeAlien!(id, s.x + s.dx * 12, s.z + s.dz * 12, f + Math.PI), [spot, d2.id, face] as const);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: "test-results/screenshots/m5-detection.png" });
+  // It spots the squad and goes on alert (the others, in a fight now, will likely shoot it right after).
+  await page.waitForFunction((id) => window.__zcz.aliens!().list[id]!.state === "alert", d2.id, { timeout: 8000 });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "test-results/screenshots/m5-alert.png" });
+
+  // 3) Distraction throw is counted down on the card.
+  await expect(page.locator(".sq-card.active")).toContainText("G×2");
+  await page.keyboard.press("KeyG");
+  await expect(page.locator(".sq-card.active")).toContainText("G×1");
+
+  // 4) V toggles cones without errors.
+  await page.keyboard.press("KeyV");
+  await page.keyboard.press("KeyV");
   expect(errors).toEqual([]);
 });

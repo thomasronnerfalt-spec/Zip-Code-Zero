@@ -87,12 +87,14 @@ export function raycast(g: Grid, from: Vec2, dx: number, dz: number, maxDist: nu
   const fx = from[0] + g.half - ix, fz = from[1] + g.half - iz;
   let tMaxX = dx !== 0 ? (dx > 0 ? 1 - fx : fx) * tDX : Infinity;
   let tMaxZ = dz !== 0 ? (dz > 0 ? 1 - fz : fz) * tDZ : Infinity;
-  let t = 0, softDist = Infinity;
+  let t = 0, softDist = Infinity, first = true;
   while (t <= maxDist) {
     if (!g.inBounds(ix, iz)) return { dist: Math.min(t, maxDist), softDist };
     const f = g.flags[g.idx(ix, iz)]!;
-    if (t > 0 && f & mask) return { dist: Math.min(t, maxDist), softDist };
-    if (softMask && t > 0 && f & softMask && softDist === Infinity) softDist = t;
+    // The starting cell never counts (you can stand right next to a wall or behind a car).
+    if (!first && f & mask) return { dist: Math.min(t, maxDist), softDist };
+    if (softMask && !first && f & softMask && softDist === Infinity) softDist = t;
+    first = false;
     if (tMaxX < tMaxZ) { t = tMaxX; tMaxX += tDX; ix += stepX; } else { t = tMaxZ; tMaxZ += tDZ; iz += stepZ; }
   }
   return { dist: maxDist, softDist };
