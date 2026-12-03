@@ -4,7 +4,7 @@ Choices made while building the demo, and why. Newest at the bottom.
 
 ## Milestone 1 – Setup
 
-- **Repo name vs title.** Repo is `Zip-Code-Zero`; in-game working title stays "Real XCOM" per the brief.
+- **Repo name vs title.** Repo is `Zip-Code-Zero`; the first working title used a trademarked name and was renamed to "Local Contact" after M3 (see below).
 - **Vite `base: "./"`.** Relative asset URLs so one build works both on GitHub Pages (served under `/Zip-Code-Zero/`) and as plain static files on a NAS, in any subfolder.
 - **No UI framework.** Plain DOM + one CSS file (`src/ui/style.css`).
 - **Camera.** Perspective, 40° FOV, 57° pitch, zoom = distance 14–70 m with exponential smoothing. Yaw 0 = camera south of the target looking north. Q/E rotate in 90° steps. Numbers live in `src/game/tuning.ts`.
@@ -44,3 +44,10 @@ Choices made while building the demo, and why. Newest at the bottom.
 - **Mouse look = right- or middle-drag orbit** (left button stays free for orders in M4). Drag turns freely and tilts between 30° and 82°; Q/E snap to the next 90° from wherever the camera points. The soldier faces the cursor when standing still – this will become the facing/vision direction later.
 - **HUD pointer bug fixed:** `#ui > *` (id specificity) overrode `.hud { pointer-events: none }`, so the full-screen HUD swallowed all mouse input over the 3D view – this is also why the mouse wheel zoom did not work in M3.
 - **Minimap** is a north-up 2D canvas of the whole level (static layer drawn once), with the player arrow, the camera's ground footprint, beacon and exit. Aliens are intentionally hidden.
+
+## Design update (before M4)
+
+- **Renamed to "Local Contact".** Start screen, page title and the bad-map report now say Local Contact. The repo is still `Zip-Code-Zero` (a neutral name; renaming it would change the live URL). The trademark name now appears only in `docs/spec.md`, which keeps the spec verbatim (where it is a genre reference).
+- **Spec lives in `docs/spec.md`** (original brief + design update, verbatim). README has a short "Design overview" summary instead of the whole brief.
+- **Globe intro replaces the simple swoop** (M7). The flight will use the existing mouse-look camera rig as its end pose, so the dive lands exactly in gameplay view.
+- **Mouse look (added after M3) vs. spec controls:** the spec uses right-click for queued moves during tactical pause (M6). Right-drag is used for looking around; M6 will separate the two – a right *click* (no drag) queues a move, a right *drag* orbits.

@@ -22,7 +22,7 @@ export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): () =
   el.className = "screen start";
   el.innerHTML = `
     <div class="card">
-      <h1>REAL <span>XCOM</span></h1>
+      <h1>LOCAL <span>CONTACT</span></h1>
       <p class="tag">The invasion is on your street.</p>
       <form class="search" autocomplete="off">
         <input name="q" type="search" placeholder="Enter your street or any place" aria-label="Location search" required />

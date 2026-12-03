@@ -13,7 +13,7 @@ function collectErrors(page: Page) {
 test("start screen shows search, featured places and attribution", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("./");
-  await expect(page.getByRole("heading", { name: /REAL XCOM/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /LOCAL CONTACT/ })).toBeVisible();
   await expect(page.getByPlaceholder("Enter your street or any place")).toBeVisible();
   await expect(page.getByRole("button", { name: /Eiffel/ })).toBeVisible();
   await expect(page.getByText("OpenStreetMap contributors").first()).toBeVisible();
