@@ -4,7 +4,7 @@ Choices made while building the demo, and why. Newest at the bottom.
 
 ## Milestone 1 – Setup
 
-- **Repo name vs title.** Repo is `Zip-Code-Zero`; the first working title used a trademarked name and was renamed to "Local Contact" after M3 (see below).
+- **Repo name vs title.** Repo is `Zip-Code-Zero`; the first working title used a trademarked name and was renamed after M3 (see below).
 - **Vite `base: "./"`.** Relative asset URLs so one build works both on GitHub Pages (served under `/Zip-Code-Zero/`) and as plain static files on a NAS, in any subfolder.
 - **No UI framework.** Plain DOM + one CSS file (`src/ui/style.css`).
 - **Camera.** Perspective, 40° FOV, 57° pitch, zoom = distance 14–70 m with exponential smoothing. Yaw 0 = camera south of the target looking north. Q/E rotate in 90° steps. Numbers live in `src/game/tuning.ts`.
@@ -51,3 +51,4 @@ Choices made while building the demo, and why. Newest at the bottom.
 - **Spec lives in `docs/spec.md`** (original brief + design update, verbatim). README has a short "Design overview" summary instead of the whole brief.
 - **Globe intro replaces the simple swoop** (M7). The flight will use the existing mouse-look camera rig as its end pose, so the dive lands exactly in gameplay view.
 - **Mouse look (added after M3) vs. spec controls:** the spec uses right-click for queued moves during tactical pause (M6). Right-drag is used for looking around; M6 will separate the two – a right *click* (no drag) queues a move, a right *drag* orbits.
+- **Renamed again to "Not on my street: Alien Invasion"** at the user's request (start screen shows "NOT ON MY STREET" with "Alien Invasion" as a subtitle). `docs/spec.md` stays verbatim with a name note at the top.

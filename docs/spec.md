@@ -1,4 +1,5 @@
 # Local Contact – full game spec & Claude Code brief (original brief + design update)
+> **Name update (2026-12-03):** the game is now called **Not on my street: Alien Invasion**. The spec below still says "Local Contact" – read that as the new name. The no-trademark rule in section 1 of the design update still applies.
 
 You are building a playable vertical-slice demo of a game I'm designing. It runs **entirely in the web browser** – no installs for players. Read this whole brief first, then work milestone by milestone. After each milestone: make sure it builds and runs, commit, push, and give me a 3–5 line status including how to try it. Don't ask me questions unless truly blocked – make a sensible choice, note it in `DECISIONS.md`, and keep going.
 

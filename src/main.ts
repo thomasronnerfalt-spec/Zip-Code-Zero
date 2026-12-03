@@ -143,7 +143,7 @@ async function enterLevel(data: OverpassResponse, o: { lat: number; lon: number;
   hud = showHud(ui, {
     name: lv.meta.name,
     onMenu: toStart,
-    reportText: () => `Local Contact bad map report\nPlace: ${lv.meta.name}\nlat=${lv.meta.lat} lon=${lv.meta.lon} size=${lv.meta.sizeM} seed=${lv.meta.seed}\nAt: x=${player.position.x.toFixed(1)} z=${player.position.z.toFixed(1)}\nURL: ${location.href}`,
+    reportText: () => `Not on my street: Alien Invasion – bad map report\nPlace: ${lv.meta.name}\nlat=${lv.meta.lat} lon=${lv.meta.lon} size=${lv.meta.sizeM} seed=${lv.meta.seed}\nAt: x=${player.position.x.toFixed(1)} z=${player.position.z.toFixed(1)}\nURL: ${location.href}`,
   });
   minimap?.remove();
   minimap = showMinimap(ui, lv, tuning.minimap.sizePx);

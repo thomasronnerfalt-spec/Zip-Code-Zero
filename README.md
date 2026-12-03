@@ -1,6 +1,6 @@
-# Local Contact
+# Not on my street: Alien Invasion
 
-A cartoony top-down squad stealth/action game that runs in the browser. Type in a real place, such as your own street, and fight an alien invasion there. The level is generated live from OpenStreetMap data. The repo is named `Zip-Code-Zero`; the working title is **Local Contact**.
+A cartoony top-down squad stealth/action game that runs in the browser. Type in a real place, such as your own street, and fight an alien invasion there. The level is generated live from OpenStreetMap data. The repo is named `Zip-Code-Zero`; the game is called **Not on my street: Alien Invasion**.
 
 Live demo: https://thomasronnerfalt-spec.github.io/Zip-Code-Zero/
 
@@ -12,7 +12,7 @@ The full spec (original brief + design update) is in [`docs/spec.md`](docs/spec.
 
 This summarizes the design update that applies from M4 onward. Details are in `docs/spec.md`.
 
-- **Name.** The game is called *Local Contact*. The old working title (a trademarked name) is retired everywhere.
+- **Name.** The game is called *Not on my street: Alien Invasion* (earlier working titles are retired; the first one was a trademarked name and must never be used).
 - **The hook is a globe intro.** The start screen is a slowly rotating stylized 3D Earth with a search box and glowing pins for featured places. Picking a place starts a continuous 4–6 s dive:
   - It begins from orbit (Blue Marble or toon Earth).
   - It continues through flat map tiles behind a swappable `TileProvider`.
