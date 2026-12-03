@@ -74,6 +74,30 @@ export function lineOfSight(g: Grid, a: Vec2, b: Vec2, mask = BLOCK_SIGHT): bool
   return true;
 }
 
+/**
+ * Grid raycast from `from` along unit direction (dx, dz). Returns the distance to the first cell with any bit of
+ * `mask` set (or leaving the grid), capped at maxDist. Also reports the distance to the first cell with `softMask`
+ * (e.g. low cover) so callers can treat it separately.
+ */
+export function raycast(g: Grid, from: Vec2, dx: number, dz: number, maxDist: number, mask = BLOCK_SIGHT, softMask = 0): { dist: number; softDist: number } {
+  let ix = g.cellX(from[0]), iz = g.cellZ(from[1]);
+  const stepX = dx > 0 ? 1 : -1, stepZ = dz > 0 ? 1 : -1;
+  const tDX = dx !== 0 ? Math.abs(1 / dx) : Infinity;
+  const tDZ = dz !== 0 ? Math.abs(1 / dz) : Infinity;
+  const fx = from[0] + g.half - ix, fz = from[1] + g.half - iz;
+  let tMaxX = dx !== 0 ? (dx > 0 ? 1 - fx : fx) * tDX : Infinity;
+  let tMaxZ = dz !== 0 ? (dz > 0 ? 1 - fz : fz) * tDZ : Infinity;
+  let t = 0, softDist = Infinity;
+  while (t <= maxDist) {
+    if (!g.inBounds(ix, iz)) return { dist: Math.min(t, maxDist), softDist };
+    const f = g.flags[g.idx(ix, iz)]!;
+    if (t > 0 && f & mask) return { dist: Math.min(t, maxDist), softDist };
+    if (softMask && t > 0 && f & softMask && softDist === Infinity) softDist = t;
+    if (tMaxX < tMaxZ) { t = tMaxX; tMaxX += tDX; ix += stepX; } else { t = tMaxZ; tMaxZ += tDZ; iz += stepZ; }
+  }
+  return { dist: maxDist, softDist };
+}
+
 /** Walkable straight line (for path smoothing): no move-blocked cell along it. */
 export const walkableLine = (g: Grid, a: Vec2, b: Vec2) => lineOfSight(g, a, b, BLOCK_MOVE);
 

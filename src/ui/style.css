@@ -77,3 +77,19 @@ button.secondary { background: #fff; color: var(--ink); }
 .minimap { position: absolute; right: 12px; bottom: 34px; border: 3px solid var(--ink); border-radius: 12px; overflow: hidden; background: #e4e8cc; box-shadow: 0 4px 0 rgba(0,0,0,0.18); }
 .minimap canvas { display: block; }
 .minimap-n { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font: 800 11px system-ui, sans-serif; color: var(--ink); background: rgba(255,255,255,0.85); padding: 0 5px; border-radius: 6px; }
+
+/* ---- squad panel (M4) ---- */
+.squad { position: absolute; left: 12px; bottom: 44px; display: flex; flex-direction: column; gap: 6px; width: 250px; pointer-events: none; }
+.sq-card { pointer-events: auto; display: grid; grid-template-columns: 22px 1fr; grid-template-areas: "key name" "key hp" "key ammo" "key tags"; column-gap: 8px; row-gap: 2px; text-align: left; padding: 6px 8px; border-radius: 10px; border: 2px solid var(--ink); background: rgba(255,255,255,0.82); color: var(--ink); font: 600 12px system-ui, sans-serif; opacity: 0.8; border-left: 8px solid var(--c); }
+.sq-card.active { opacity: 1; background: #fff; box-shadow: 0 3px 0 rgba(0,0,0,0.2); transform: translateX(4px); }
+.sq-card.dead { opacity: 0.45; filter: grayscale(1); }
+.sq-key { grid-area: key; align-self: center; font: 800 16px ui-monospace, monospace; }
+.sq-name { grid-area: name; font-weight: 800; font-size: 14px; }
+.sq-name small, .sq-ammo small { font-weight: 500; opacity: 0.65; }
+.sq-hp { grid-area: hp; height: 7px; background: #e3dccc; border-radius: 4px; overflow: hidden; }
+.sq-hp span { display: block; height: 100%; background: #4cc26a; transition: width 0.2s; }
+.sq-ammo { grid-area: ammo; font-family: ui-monospace, monospace; position: relative; }
+.sq-reload { display: block; height: 3px; background: transparent; margin-top: 2px; }
+.sq-reload span { display: block; height: 100%; width: 0; background: var(--c); }
+.sq-tags { grid-area: tags; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: #b0562b; min-height: 0; }
+.sq-mode { font: 800 11px system-ui, sans-serif; letter-spacing: 1px; background: rgba(255,255,255,0.82); border-radius: 8px; padding: 3px 8px; align-self: flex-start; }

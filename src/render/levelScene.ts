@@ -9,7 +9,7 @@ import type { Grid } from "../mapgen/grid";
 import { isCarRoad } from "../mapgen/classify";
 import type { AreaKind, BuildingKind, Level, PropKind, Ring, Road, Vec2 } from "../mapgen/types";
 import { BuildingFade } from "./fade";
-import { makeAlienDrone, makeBeacon, makeExtraction } from "./models";
+import { makeBeacon, makeExtraction } from "./models";
 
 export const COLORS = {
   ground: 0xd9dfb8,
@@ -231,20 +231,12 @@ export function buildLevelView(level: Level, grid: Grid): LevelView {
     }
   }
 
-  // ---- mission markers + placeholder aliens ----
+  // ---- mission markers (aliens are drawn by AlienView) ----
   const beacon = makeBeacon();
   beacon.group.position.set(level.spawns.objective[0], 0, level.spawns.objective[1]);
   const extraction = makeExtraction();
   extraction.group.position.set(level.spawns.extraction[0], 0, level.spawns.extraction[1]);
   group.add(beacon.group, extraction.group);
-  const aliens = level.spawns.aliens.map(([x, z], i) => {
-    const a = makeAlienDrone();
-    a.position.set(x, 0, z);
-    a.rotation.y = hash2(x, z) * Math.PI * 2;
-    a.userData.phase = i * 0.7;
-    group.add(a);
-    return a;
-  });
 
   let triangles = 0, drawCalls = 0;
   group.traverse((o) => {
@@ -262,7 +254,6 @@ export function buildLevelView(level: Level, grid: Grid): LevelView {
     update(t) {
       beacon.update(t);
       extraction.update(t);
-      for (const a of aliens) a.position.y = Math.abs(Math.sin(t * 2.2 + a.userData.phase)) * 0.15;
     },
     dispose() {
       fade.dispose();

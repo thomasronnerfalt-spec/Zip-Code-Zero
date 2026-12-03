@@ -1,9 +1,18 @@
 import { Vector3, type PerspectiveCamera } from "three";
 import type { Level, Ring, Vec2 } from "../mapgen/types";
 
+export interface MinimapUnit {
+  x: number;
+  z: number;
+  /** Radians about +Y (Three.js rotation.y, 0 = facing +z/south). */
+  heading: number;
+  color: number;
+  active: boolean;
+  alive: boolean;
+}
+
 export interface Minimap {
-  /** heading: radians about +Y (Three.js rotation.y, 0 = facing +z/south). */
-  update(player: Vector3, heading: number, camera: PerspectiveCamera): void;
+  update(units: MinimapUnit[], camera: PerspectiveCamera): void;
   remove(): void;
 }
 
@@ -105,7 +114,7 @@ export function showMinimap(root: HTMLElement, level: Level, sizePx: number): Mi
   };
 
   return {
-    update(player, heading, camera) {
+    update(units, camera) {
       g.drawImage(base, 0, 0);
       // camera view on the ground
       const fp = footprint(camera);
@@ -121,20 +130,32 @@ export function showMinimap(root: HTMLElement, level: Level, sizePx: number): Mi
       marker(level.spawns.objective, "#ffd23f", "diamond", "BEACON");
       marker(level.spawns.extraction, "#5fd17a", "square", "EXIT");
 
-      // player arrow
-      const x = mx(player.x), y = mz(player.z), s = 7 * dpr;
-      const fx = Math.sin(heading), fz = Math.cos(heading); // facing in world x/z
-      g.beginPath();
-      g.moveTo(x + fx * s, y + fz * s);
-      g.lineTo(x - fx * s * 0.6 + fz * s * 0.6, y - fz * s * 0.6 - fx * s * 0.6);
-      g.lineTo(x - fx * s * 0.25, y - fz * s * 0.25);
-      g.lineTo(x - fx * s * 0.6 - fz * s * 0.6, y - fz * s * 0.6 + fx * s * 0.6);
-      g.closePath();
-      g.fillStyle = "#2f80ed";
-      g.fill();
-      g.strokeStyle = "#fff";
-      g.lineWidth = 1.5 * dpr;
-      g.stroke();
+      // squad: inactive first so the active arrow is drawn on top
+      for (const u of [...units].sort((p, q) => Number(p.active) - Number(q.active))) {
+        const x = mx(u.x), y = mz(u.z), s = (u.active ? 7 : 5) * dpr;
+        const col = `#${u.color.toString(16).padStart(6, "0")}`;
+        if (!u.alive) {
+          g.strokeStyle = "#d64545";
+          g.lineWidth = 2 * dpr;
+          g.beginPath();
+          g.moveTo(x - s * 0.6, y - s * 0.6); g.lineTo(x + s * 0.6, y + s * 0.6);
+          g.moveTo(x + s * 0.6, y - s * 0.6); g.lineTo(x - s * 0.6, y + s * 0.6);
+          g.stroke();
+          continue;
+        }
+        const fx = Math.sin(u.heading), fz = Math.cos(u.heading); // facing in world x/z
+        g.beginPath();
+        g.moveTo(x + fx * s, y + fz * s);
+        g.lineTo(x - fx * s * 0.6 + fz * s * 0.6, y - fz * s * 0.6 - fx * s * 0.6);
+        g.lineTo(x - fx * s * 0.25, y - fz * s * 0.25);
+        g.lineTo(x - fx * s * 0.6 - fz * s * 0.6, y - fz * s * 0.6 + fx * s * 0.6);
+        g.closePath();
+        g.fillStyle = col;
+        g.fill();
+        g.strokeStyle = u.active ? "#fff" : "#1d1d26";
+        g.lineWidth = (u.active ? 2 : 1) * dpr;
+        g.stroke();
+      }
     },
     remove: () => wrap.remove(),
   };

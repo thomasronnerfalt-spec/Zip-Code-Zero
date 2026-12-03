@@ -52,3 +52,15 @@ Choices made while building the demo, and why. Newest at the bottom.
 - **Globe intro replaces the simple swoop** (M7). The flight will use the existing mouse-look camera rig as its end pose, so the dive lands exactly in gameplay view.
 - **Mouse look (added after M3) vs. spec controls:** the spec uses right-click for queued moves during tactical pause (M6). Right-drag is used for looking around; M6 will separate the two – a right *click* (no drag) queues a move, a right *drag* orbits.
 - **Renamed again to "Not on my street: Alien Invasion"** at the user's request (start screen shows "NOT ON MY STREET" with "Alien Invasion" as a subtitle). `docs/spec.md` stays verbatim with a name note at the top.
+
+## Milestone 4 – Squad
+
+- **Pure logic, thin views.** `src/game/squad.ts`, `combat.ts`, `aliens.ts` and `weapons.ts` have no Three.js/DOM, so they're unit-tested in Node. `src/render/squadView.ts`, `alienView.ts` and `effects.ts` only read that state.
+- **Squad.** Hawk (sniper, *LB-9 Longbow rifle*), Brick (heavy, *Breacher shotgun*), Ghost (infiltrator, *Hush pistol*). Each has its own silhouette (long scoped rifle / wide body + stubby gun + big pack / hood + visor + pistol) and team colour. 100 HP, no regen, downed = dead. The spec's abilities (Hawk tag, Brick charge, Ghost takedowns) need the M5 stealth systems and arrive there.
+- **Twin-stick aiming.** WASD moves, the active soldier always faces the mouse (aim plane at chest height, 1.1 m). Shots go toward the cursor immediately; facing turns smoothly for looks.
+- **Hitscan shots on the grid.** A grid raycast (`raycast` in `pathfind.ts`) finds the first building cell; aliens are circles. Shotgun = 8 pellets. Spread is tighter crouched, wider while walking. Low cover (cars, crates, fences, trees) within 2 m of the target soaks 50 % of shots that pass over it. Numbers in `tuning.ts` / `weapons.ts`.
+- **Followers return fire only "in a fight".** The spec says inactive members shoot at aliens they see; doing that always would break stealth the moment an alien comes into view. So they hold fire until someone in the squad has fired in the last 10 s (`combatMemorySeconds`). M5 will also count "an alien is alerted" as a fight.
+- **Follow = formation slots** behind the leader (left/right, 2.2 m back). Followers walk straight when a body-wide line is walkable, else follow an A* path (re-planned at most every 0.6 s each). They speed up to 1.25× when lagging. Followers copy the leader's crouch. **Hold** freezes them where they are (and they return there if pushed).
+- **Aliens in M4** are static targets with HP (drone 60). On death they flash green and shrink/sink away (placeholder for the M5 goo + dissolve).
+- **E is both "rotate camera" and (from M6) "interact".** Planned: E interacts when something interactable is in reach, otherwise rotates.
+- **Debug hook** adds `squad()`, `aliens()`, `damage(i, hp)` and `fireAt(point|null)` for Playwright.

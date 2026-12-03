@@ -66,3 +66,57 @@ test("right-drag orbits the camera and the minimap is shown", async ({ page }) =
   await page.screenshot({ path: "test-results/screenshots/orbit-minimap.png" });
   expect(errors).toEqual([]);
 });
+
+test("M4 squad: switch, crouch, follow/hold, shoot an alien", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("./");
+  await page.getByText("Dev menu").click();
+  await page.locator(`[data-fixture="city-block"]`).click();
+  await page.waitForFunction(() => window.__zcz?.state === "playing", null, { timeout: 30_000 });
+  await expect(page.locator(".sq-card")).toHaveCount(3);
+  await expect(page.locator(".sq-card.active")).toContainText("Hawk");
+
+  // walk: followers come along
+  await page.keyboard.down("KeyW");
+  await page.waitForTimeout(2000);
+  await page.keyboard.up("KeyW");
+  await page.waitForTimeout(1500);
+  let s = (await page.evaluate(() => window.__zcz.squad!()))!;
+  for (const m of s.members.slice(1)) expect(Math.hypot(m.x - s.members[0]!.x, m.z - s.members[0]!.z)).toBeLessThan(6);
+
+  // switch + crouch + hold
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".sq-card.active")).toContainText("Brick");
+  await page.keyboard.press("Digit3");
+  await expect(page.locator(".sq-card.active")).toContainText("Ghost");
+  await page.keyboard.press("KeyC");
+  await expect(page.locator(".sq-card.active")).toContainText("CROUCHED");
+  await page.keyboard.press("KeyH");
+  await expect(page.locator(".sq-mode")).toContainText("HOLD");
+  await page.keyboard.press("KeyH");
+  await page.keyboard.press("KeyC");
+  await page.keyboard.press("Digit1");
+
+  // shoot the nearest alien with Hawk from 8 m away
+  const target = (await page.evaluate(() => window.__zcz.aliens!().nearest))!;
+  const before = await page.evaluate(() => window.__zcz.aliens!().alive);
+  await page.evaluate((t) => window.__zcz.teleport!(t.x, t.z + 8), target);
+  await page.waitForTimeout(300);
+  await page.evaluate((t) => window.__zcz.fireAt!(t), target);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "test-results/screenshots/m4-firefight.png" });
+  await page.evaluate(() => window.__zcz.fireAt!(null));
+  const after = await page.evaluate(() => window.__zcz.aliens!().alive);
+  expect(after).toBeLessThan(before);
+  s = (await page.evaluate(() => window.__zcz.squad!()))!;
+  expect(s.members[0]!.mag).toBeLessThan(5);
+
+  // health: a downed member shows as DOWN and is skipped when switching
+  await page.evaluate(() => window.__zcz.damage!(1, 200));
+  await expect(page.locator(".sq-card.dead")).toContainText("DOWN");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".sq-card.active")).toContainText("Ghost");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "test-results/screenshots/m4-squad.png" });
+  expect(errors).toEqual([]);
+});
