@@ -1,9 +1,37 @@
 import {
+  BackSide, DataTexture, NearestFilter, RedFormat,
   BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshToonMaterial,
   OctahedronGeometry, RingGeometry, SphereGeometry, type ColorRepresentation, type MeshToonMaterialParameters,
 } from "three";
 
-const toon = (color: ColorRepresentation, extra: MeshToonMaterialParameters = {}) => new MeshToonMaterial({ color, ...extra });
+/** Three crisp light bands for the cartoon look (shared by all character/prop toon materials). */
+const gradient = (() => {
+  const t = new DataTexture(new Uint8Array([110, 185, 255]), 3, 1, RedFormat);
+  t.minFilter = t.magFilter = NearestFilter;
+  t.needsUpdate = true;
+  return t;
+})();
+const toon = (color: ColorRepresentation, extra: MeshToonMaterialParameters = {}) => new MeshToonMaterial({ color, gradientMap: gradient, ...extra });
+
+const OUTLINE = new MeshBasicMaterial({ color: 0x1d1d26, side: BackSide });
+/**
+ * Cartoon outline ("inverted hull"): every mesh gets a slightly larger, black, back-face-only twin. Same thickness
+ * (≈3.5 cm) for big and small parts. Outline meshes are named "outline" so views can skip/hide them.
+ */
+export function outlined<T extends Group>(g: T, thickness = 0.035): T {
+  const meshes: Mesh[] = [];
+  g.traverse((o) => { if ((o as Mesh).isMesh && o.name !== "outline") meshes.push(o as Mesh); });
+  for (const m of meshes) {
+    m.geometry.computeBoundingSphere();
+    const r = Math.max(0.05, m.geometry.boundingSphere!.radius);
+    const o = new Mesh(m.geometry, OUTLINE);
+    o.name = "outline";
+    o.scale.setScalar((r + thickness) / r);
+    o.castShadow = false;
+    m.add(o);
+  }
+  return g;
+}
 
 function shadowed<T extends Group>(g: T): T {
   g.traverse((o) => { if ((o as Mesh).isMesh) { (o as Mesh).castShadow = true; } });
@@ -63,7 +91,7 @@ export function makeSoldier(teamColor: ColorRepresentation, look: SoldierLook = 
   }
   g.add(gun);
   g.userData.gun = gun;
-  return shadowed(g);
+  return outlined(shadowed(g));
 }
 
 /** Placeholder alien drone: green blob with one big eye. Faces +Z. */
@@ -86,7 +114,7 @@ export function makeAlienDrone(): Group {
   antR.position.x = 0.25;
   antR.rotation.z = -0.4;
   g.add(body, eye, pupil, foot, antL, antR);
-  return shadowed(g);
+  return outlined(shadowed(g));
 }
 
 /** Placeholder alien brute: hulking purple body, small head with glowing eyes, long arms, spiky back. Faces +Z. */
@@ -126,7 +154,7 @@ export function makeAlienBrute(): Group {
     spike.rotation.x = -0.9;
     g.add(spike);
   }
-  return shadowed(g);
+  return outlined(shadowed(g));
 }
 
 /** Alien beacon (mission objective): base + floating crystal + pulsing ground ring. */

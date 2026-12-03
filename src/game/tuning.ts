@@ -31,6 +31,8 @@ export const tuning = {
     // Inactive members only open fire once the squad is in a fight (so they don't ruin stealth).
     combatMemorySeconds: 10,
     autoFireAimToleranceDeg: 12,
+    reactionSeconds: 0.8, // followers wait this long on a new target before firing (M9: was instant)
+    orderedReactionSeconds: 0.3, // ...shorter for a target you ordered in tactical pause
   },
   combat: {
     crouchSpreadFactor: 0.6, // crouching tightens spread

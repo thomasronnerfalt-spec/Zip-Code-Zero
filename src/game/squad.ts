@@ -32,6 +32,9 @@ export interface Soldier {
   orders: { x: number; z: number }[];
   /** Tactical-pause target: this alien is shot whenever it can be (even outside a fight). */
   targetId: number | null;
+  /** Reaction time: who this soldier is lining up on and for how long. */
+  reactTarget: number | null;
+  reactFor: number;
 }
 
 export interface SquadInput {
@@ -77,7 +80,7 @@ export class Squad {
       const p = this.slotPoint({ x: spawn[0], z: spawn[1] }, facing, back, side) ?? { x: spawn[0], z: spawn[1] };
       return {
         ...d, pos: p, facing, hp: S.maxHp, alive: true, crouched: false, mag: d.weapon.magSize, reloadLeft: 0,
-        cooldown: 0, moving: false, holdPos: null, path: null, repathIn: i * 0.2, orders: [], targetId: null,
+        cooldown: 0, moving: false, holdPos: null, path: null, repathIn: i * 0.2, orders: [], targetId: null, reactTarget: null, reactFor: 0,
       };
     });
   }
@@ -221,7 +224,7 @@ export class Squad {
         m.moving = false;
         if (m.holdPos && Math.hypot(m.holdPos.x - m.pos.x, m.holdPos.z - m.pos.z) > 0.6) this.walkToward(m, m.holdPos, this.speedOf(m), dt);
       }
-      const shot = this.autoFire(m, aliens, turnK);
+      const shot = this.autoFire(m, aliens, turnK, dt);
       if (shot) shots.push(shot);
     }
 
@@ -244,14 +247,15 @@ export class Squad {
   }
 
   /** Inactive members: in a fight, turn to the nearest visible alien in range and shoot when lined up. */
-  private autoFire(m: Soldier, aliens: Alien[], turnK: number): ShotResult | null {
+  private autoFire(m: Soldier, aliens: Alien[], turnK: number, dt: number): ShotResult | null {
     let target: Alien | null = null, best = Infinity;
+    let ordered = false;
     // An ordered target is engaged whenever possible – even while sneaking (that's a deliberate choice).
     if (m.targetId !== null) {
       const a = aliens[m.targetId];
       if (!a || !a.alive) { m.targetId = null; this.version++; }
       else if (a.visible && Math.hypot(a.pos.x - m.pos.x, a.pos.z - m.pos.z) <= m.weapon.rangeM * 0.9
-        && lineOfSight(this.grid, [m.pos.x, m.pos.z], [a.pos.x, a.pos.z], BLOCK_SIGHT)) target = a;
+        && lineOfSight(this.grid, [m.pos.x, m.pos.z], [a.pos.x, a.pos.z], BLOCK_SIGHT)) { target = a; ordered = true; }
     }
     if (!target && this.combatFor <= 0) return null;
     if (!target) for (const a of aliens) {
@@ -262,9 +266,13 @@ export class Squad {
       target = a;
       best = d;
     }
-    if (!target) return null;
+    if (!target) { m.reactTarget = null; return null; }
+    // A new target takes a moment to react to (so a spotted alien isn't shot down the same instant).
+    if (m.reactTarget !== target.id) { m.reactTarget = target.id; m.reactFor = 0; }
+    m.reactFor += dt;
     const goal = angleTo(m.pos, target.pos);
     m.facing = turn(m.facing, goal, turnK);
+    if (m.reactFor < (ordered ? S.orderedReactionSeconds : S.reactionSeconds)) return null;
     if (Math.abs(wrap(goal - m.facing)) > (S.autoFireAimToleranceDeg * Math.PI) / 180) return null;
     return this.tryFire(m, goal, aliens);
   }

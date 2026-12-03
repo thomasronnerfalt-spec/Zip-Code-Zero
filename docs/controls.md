@@ -11,7 +11,7 @@
 
 ## In the level
 
-Current (milestone 7):
+Current (milestone 9):
 
 | Input | Action |
 |---|---|
@@ -34,6 +34,8 @@ Current (milestone 7):
 | Esc / Menu | Fly back up to the globe |
 | Minimap (bottom right) | North-up overview: squad arrows (active one outlined white), camera view, beacon, exit. Aliens are not shown. |
 | Report bad map | Copies location + seed + your note to the clipboard |
+| M | Mute / unmute all sound |
+| Speaker button (top right) | Volume sliders: master, music, effects, ambience (saved) |
 
 Inactive soldiers return fire at aliens they can see – but only once the squad is in a fight (someone fired in the last 10 s, or an alien is on alert), so they never break stealth on their own.
 

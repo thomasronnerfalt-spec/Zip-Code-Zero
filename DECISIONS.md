@@ -105,3 +105,18 @@ Choices made while building the demo, and why. Newest at the bottom.
 - **Start screen:** the panel sits left of the globe (bottom on narrow screens). Drag to spin, wheel to zoom, slow auto-spin when idle. Featured places are glowing pins (hover for the name, click to dive). Clicking any other spot shows "Drop in here" with the coordinates (named "Dropped pin …"; no reverse geocoding yet).
 - **Share links** (from M6) now dive: `?lat=&lon=&size=&seed=&name=`. Retry still reloads instantly without a flight.
 - **Not verified:** 60 fps of the globe/dive on real hardware and the phone layout (headless only).
+
+## Milestone 9 – Polish + audio (done before M8, at the user's request)
+
+- **Order.** M9 was done before M8 (batch testing) because the user asked for it. The "fix the worst generation cases" part of M9 therefore has little data to work from; it moves to M8, where the batch report will show which cases are worst.
+- **All audio is synthesized in code** (`src/audio/synth.ts`, definitions in `src/audio/manifest.ts`): tones with glides, filtered noise, echo. No files means no licences, no downloads and nothing to host; every entry can later point to a CC0 file via `url` (see `assets/audio/CREDITS.md`). Sounds render on first use (~1 s for everything, spread out); the music layers are rendered one per tick after unlock, which gives one small hitch (~0.3 s) on the start screen.
+- **Engine** (`src/audio/engine.ts`): Web Audio, buses master → music / effects (+UI) / ambience. Each voice: source → low-pass → stereo pan → gain. Cap of 40 voices (oldest one-shot is dropped). **Nothing starts before the first click or key press** (autoplay rules); the context is created then.
+- **Positional audio** (`src/audio/mix.ts`): listener = the active soldier, panning follows the camera yaw (what's on the right of the screen is heard on the right). Linear-ish falloff to each sound's `range` (rifle 140 m, silenced pistol 25 m…). **Behind buildings** (no line of sight on the grid) sounds are low-passed at 900 Hz and 40 % quieter. The beacon hum is a positional loop that gets louder while you work.
+- **Aliens are audible while hidden** – chirps/growls every few seconds and footsteps – so sound is the early warning through the fog of war. Suspicious = query sound, alert = shriek/roar, plus a "spotted" stinger.
+- **Adaptive music**: four synced loops (menu, explore, tension, combat) on one clock, crossfaded by a pure `MusicDirector`: hidden = explore, suspicious = +tension, alert = +combat; **after an alert, tension lingers 10 s** (cooldown) before dropping back. Stingers: spotted, objective, soldier down, victory, defeat. Original synthesized music only.
+- **Ambience by place**: wind always; water lapping if the level has water; birds join the random pool if there's enough green (parks/grass/forest); distant alarms, sirens, creaks and radio static otherwise – an evacuated city.
+- **Globe**: a space drone that fades with altitude, a whoosh on dive/climb, the saucers' hum near the ground, a landing thud.
+- **Settings**: speaker button top right opens sliders (master, music, effects, ambience) + mute; **M toggles mute**. Saved in localStorage.
+- **Feel tuning**: followers now need a **reaction time** before returning fire (0.8 s; 0.3 s for an ordered focus target) – before, a spotted drone was usually shot down instantly, which made being spotted feel free. `tuning.squad.reactionSeconds` / `orderedReactionSeconds`.
+- **Look**: toon shading uses a 3-step gradient, and soldiers and aliens get thin black **inverted-hull outlines** (hidden together with the alien when it's out of sight).
+- **Known gaps**: footstep surface is only road vs. not-road; not verified on real hardware/phones; the music render hitch above.

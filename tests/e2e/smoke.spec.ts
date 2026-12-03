@@ -293,3 +293,30 @@ test("M7 share link opens straight into the level with a short dive", async ({ p
   expect(page.url()).toContain("lat=");
   expect(errors).toEqual([]);
 });
+
+test("M9 audio: unlocks on first input, music layers start, game sounds play, M mutes", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("./");
+  expect((await page.evaluate(() => window.__zcz.audio!()))!.state).toBe("none"); // nothing before a gesture
+  await page.getByText("Dev menu").click(); // first user gesture unlocks audio
+  await expect.poll(() => page.evaluate(() => window.__zcz.audio!().state)).toBe("running");
+  await expect.poll(() => page.evaluate(() => window.__zcz.audio!().musicLayers), { timeout: 10_000 }).toBe(4);
+  await page.locator('[data-fixture="city-block"]').click();
+  await page.waitForFunction(() => window.__zcz.state === "playing", null, { timeout: 30_000 });
+  const before = (await page.evaluate(() => window.__zcz.audio!()))!.played;
+  const spot = (await page.evaluate(() => window.__zcz.openSpot!(10)))!;
+  await page.evaluate(([s]) => window.__zcz.fireAt!({ x: s.x + s.dx * 8, z: s.z + s.dz * 8 }), [spot] as const);
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.__zcz.fireAt!(null));
+  expect((await page.evaluate(() => window.__zcz.audio!()))!.played).toBeGreaterThan(before);
+  // volume panel + mute
+  await page.locator(".audio-btn").click();
+  await expect(page.locator(".audio-panel")).toBeVisible();
+  await page.keyboard.press("KeyM");
+  expect((await page.evaluate(() => window.__zcz.audio!()))!.muted).toBe(true);
+  await expect(page.locator("[data-mute]")).toBeChecked();
+  await page.keyboard.press("KeyM");
+  expect((await page.evaluate(() => window.__zcz.audio!()))!.muted).toBe(false);
+  await page.screenshot({ path: "test-results/screenshots/m9-audio.png" });
+  expect(errors).toEqual([]);
+});

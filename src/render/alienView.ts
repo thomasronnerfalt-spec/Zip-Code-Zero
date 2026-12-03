@@ -25,6 +25,7 @@ function iconTexture(ch: string, color: string) {
 interface Rig {
   model: Group;
   mats: MeshToonMaterial[];
+  outlines: Mesh[];
   icon: Sprite;
   barBg: Sprite;
   barFill: Sprite;
@@ -51,9 +52,11 @@ export class AlienView {
       model.position.set(a.pos.x, 0, a.pos.z);
       model.visible = false;
       const mats: MeshToonMaterial[] = [];
+      const outlines: Mesh[] = [];
       model.traverse((o) => {
         const m = o as Mesh;
         if (!m.isMesh) return;
+        if (m.name === "outline") { outlines.push(m); return; }
         // Every mesh gets its own material so the flash/ghost/tag effects stay per alien.
         m.material = (m.material as MeshToonMaterial).clone();
         mats.push(m.material as MeshToonMaterial);
@@ -69,7 +72,7 @@ export class AlienView {
       barFill.center.set(0, 0.5);
       barFill.renderOrder = 11;
       this.group.add(model, icon, barBg, barFill);
-      return { model, mats, icon, barBg, barFill, head, ghost: false };
+      return { model, mats, outlines, icon, barBg, barFill, head, ghost: false };
     });
   }
 
@@ -79,6 +82,8 @@ export class AlienView {
       const r = this.rigs[i]!;
       const g = r.model;
       r.icon.visible = r.barBg.visible = r.barFill.visible = false;
+      const outline = a.alive && a.visible && a.taggedFor <= 0; // no outline on ghosts, dissolving or see-through aliens
+      for (const o of r.outlines) o.visible = outline;
 
       if (!a.alive) {
         const k = Math.min(1, a.deadFor / D);

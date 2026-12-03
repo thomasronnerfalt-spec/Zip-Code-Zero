@@ -15,6 +15,9 @@ import { MapLayer } from "./render/mapLayer";
 import { pickTileProvider } from "./render/tiles";
 import { GlobeControls } from "./intro/globeControls";
 import { Flight, poseCamera } from "./intro/flight";
+import { AudioEngine } from "./audio/engine";
+import { GameAudio } from "./audio/gameAudio";
+import { showAudioPanel } from "./ui/audioPanel";
 import { showLoadingScreen } from "./ui/loadingScreen";
 import { showHud, type Hud } from "./ui/hud";
 import { showMinimap, type Minimap } from "./ui/minimap";
@@ -59,6 +62,8 @@ type DebugInfo = {
   orderTarget?: (i: number, alienId: number | null) => void;
   /** Test hook: put soldier i at (x, z). */
   placeSoldier?: (i: number, x: number, z: number) => void;
+  /** Test hook: audio engine state. */
+  audio?: () => ReturnType<AudioEngine["debug"]>;
   /** Test hook: the current flight (null when not flying). */
   flight?: () => { phase: string; kind: string; ready: boolean } | null;
   /** Test hook: the globe's view. */
@@ -74,6 +79,21 @@ const debug: DebugInfo = (window.__zcz = { state: "start", fps: 0, frames: 0 });
 const ui = document.getElementById("ui")!;
 const stage = new Stage(document.getElementById("viewport")!);
 const cache = new IdbCache();
+
+// ---------------------------------------------------------------- audio
+// Nothing plays before the first click/key (autoplay rules); after that the engine runs for the whole session.
+const audio = new AudioEngine();
+const sound = new GameAudio(audio);
+const audioUi = showAudioPanel(document.getElementById("ui")!, audio);
+const unlockAudio = () => { audio.unlock(); };
+window.addEventListener("pointerdown", unlockAudio, { capture: true });
+window.addEventListener("keydown", unlockAudio, { capture: true });
+window.addEventListener("keydown", (e) => {
+  if (e.code !== "KeyM" || e.repeat || e.target instanceof HTMLInputElement) return;
+  audio.toggleMute();
+  audioUi.refresh();
+});
+document.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest?.("button")) sound.ui("ui.click"); });
 
 // Fixtures are bundled as lazy chunks for the dev menu.
 const fixtureModules = import.meta.glob<{ default: OverpassResponse & { meta: { lat: number; lon: number; name?: string } } }>("/fixtures/*.json");
@@ -261,11 +281,13 @@ const globe = new GlobeControls(stage.renderer.domElement, earth, {
   hover: (i, x, y) => startUi?.tip(i === null ? null : FEATURED[i]?.label ?? null, x, y),
 });
 
+debug.audio = () => audio.debug();
 debug.flight = () => trip ? { phase: trip.flight.phase, kind: trip.kind, ready: trip.ready } : null;
 debug.globeView = () => ({ lat: globe.lat, lon: globe.lon, altM: globe.altM });
 
 function showGlobe() {
   mode = "globe";
+  sound.setScene("menu");
   debug.state = "start";
   globe.enabled = true;
   earth.setPinsVisible(true);
@@ -282,6 +304,7 @@ function showGlobe() {
 /** Remove the level and everything that belongs to it. */
 function teardownLevel() {
   playing = false;
+  sound.detach();
   keys.clear();
   firing = false;
   hud?.remove();
@@ -317,6 +340,8 @@ function toStart() {
     stage.scene.add(map.group);
     view.outside.visible = false;
     globe.lookAt(o.lat, o.lon);
+    sound.detach();
+    sound.setScene("flight");
     trip = {
       kind: "ascend", map, status: null, o, seed, data, ready: true, failed: false, load: () => Promise.resolve(data),
       flight: new Flight({ kind: "ascend", target: { lat: o.lat, lon: o.lon }, fromPose: { fx: f.x, fz: f.z, dist: rig.currentDistance, pitch: rig.pitchRad, yaw: rig.yawRad }, timeFactor }),
@@ -353,6 +378,7 @@ function fly(c: LocationChoice, seed = 1, kind: "dive" | "short" = "dive", load?
   earth.setTarget({ lat, lon });
   earth.setPinsVisible(false);
   const status = showFlightStatus(ui, c.name);
+  sound.setScene("flight");
   const t: Trip = {
     kind, map, status, o, seed, data: null, ready: false, failed: false,
     load: load ?? (() => fetchOverpass(lat, lon, c.sizeM, {
@@ -439,6 +465,8 @@ function startPlaying() {
     return `G×${g.distractions[m.id]}` + (m.id === "brick" ? ` X×${g.charges}` : "");
   });
   hud.banner("Disable the alien beacon", "Sneak in, hold E at the beacon, then get the squad to the extraction zone");
+  sound.attach(g);
+  sound.setScene("game");
   if (!/^Fixture/.test(lv.meta.name)) history.replaceState(null, "", shareLink());
   mode = "game";
   playing = true;
@@ -462,6 +490,8 @@ function updateTrip(t: Trip, dt: number) {
     }
   }
   const fr = t.flight.update(dt, t.ready);
+  sound.flight(fr.phase, fr.altM);
+  sound.update(dt, { x: 0, z: 0 }, 0, false);
   earth.setView(fr.viewLat, fr.viewLon, fr.altM, fr.globeOffset);
   earth.update(time);
   t.map.update(time, dt, fr.mapAlpha, fr.altM);
@@ -522,6 +552,7 @@ const aimPoint = (): P | null => {
 
 function setPaused(on: boolean) {
   if (!game || game.mission.over) on = false;
+  if (on !== paused) sound.ui(on ? "ui.pauseOn" : "ui.pauseOff");
   paused = on;
   firing = false;
   hud?.setPaused(on);
@@ -591,7 +622,7 @@ canvas.addEventListener("pointerup", (e) => {
     // A right-click that didn't drag = move order (tactical pause only).
     if (paused && dragging.button === 2 && dragging.moved < 6 && game) {
       const p = pickGround(e);
-      if (p) game.squad.orderMove(game.squad.active, p, e.shiftKey);
+      if (p && game.squad.orderMove(game.squad.active, p, e.shiftKey)) sound.ui("ui.order");
     }
     dragging = null;
     canvas.style.cursor = "";
@@ -624,7 +655,7 @@ function pauseClick(e: PointerEvent) {
     const d = Math.hypot(at.x - p.x, at.z - p.z);
     if (d < best) { best = d; alien = a.id; }
   }
-  if (alien >= 0) sq.orderTarget(sq.active, sq.leader.targetId === alien ? null : alien);
+  if (alien >= 0) { sq.orderTarget(sq.active, sq.leader.targetId === alien ? null : alien); sound.ui("ui.order"); }
 }
 canvas.addEventListener("pointercancel", () => { dragging = null; firing = false; canvas.style.cursor = ""; });
 canvas.addEventListener("pointerleave", () => { pointerOnCanvas = false; firing = false; });
@@ -699,7 +730,7 @@ function frame(now: number) {
       fire: (firing && !dragging) || !!debugAim,
       interact: keys.has("KeyE"),
     });
-    for (const ev of events) present(ev);
+    for (const ev of events) { present(ev); sound.event(ev); }
     const L = game.squad.leader;
     stage.rig.target.set(L.pos.x, 0, L.pos.z);
     if (game.mission.over && endIn < 0) endIn = 1.4;
@@ -709,6 +740,8 @@ function frame(now: number) {
     if (endIn < 0 && !closeEnd) showEnd();
   }
   if (playing && game) updateMissionHud(game);
+  if (mode === "game" && game) sound.update(dt, game.squad.leader.pos, stage.rig.yawRad, paused);
+  else if (mode === "globe") sound.update(dt, { x: 0, z: 0 }, 0, false);
 
   if (mode === "globe") {
     globe.update(dt);
