@@ -1,6 +1,17 @@
 # Controls
 
-Current (milestone 6 – mission loop + tactical pause):
+## Start screen (globe)
+
+- **Drag** to spin the Earth, **mouse wheel** to zoom. It spins slowly by itself when left alone.
+- **Glowing pins** = featured places: hover for the name, click to dive in.
+- **Click anywhere** else on the globe → "Drop in here" with the coordinates.
+- Or search for a street/place in the panel. Pick the area size (400/600 m) before you go.
+- The camera then dives from orbit down to the street while the map loads. If loading takes longer, it hovers with "Scanning area…".
+- **Share links** (`?lat=…&lon=…&seed=…`, from "Copy link" on the end screen) skip the globe and dive straight from city height.
+
+## In the level
+
+Current (milestone 7):
 
 | Input | Action |
 |---|---|
@@ -20,7 +31,7 @@ Current (milestone 6 – mission loop + tactical pause):
 | Right- or middle-drag | Look around: drag sideways to turn the camera, up/down to tilt |
 | Q / E | Snap the camera to the next 90° step |
 | Mouse wheel | Zoom |
-| Esc / Menu | Back to start screen |
+| Esc / Menu | Fly back up to the globe |
 | Minimap (bottom right) | North-up overview: squad arrows (active one outlined white), camera view, beacon, exit. Aliens are not shown. |
 | Report bad map | Copies location + seed + your note to the clipboard |
 

@@ -1,4 +1,5 @@
 import {
+  type Camera,
   AmbientLight, Color, DirectionalLight, Fog, HemisphereLight, PCFShadowMap, Scene, WebGLRenderer, type Object3D,
 } from "three";
 import { CameraRig } from "./cameraRig";
@@ -65,6 +66,26 @@ export class Stage {
     }
     this.sun.position.set(f.x + 60, 120, f.z + 35);
     this.sun.target.position.copy(f);
+  }
+
+  /**
+   * Dive rendering: the globe scene (if any) first, then this scene on top with its own camera and without sky/fog,
+   * so the flat map and the rising level are drawn over the Earth.
+   */
+  renderLayered(under: { scene: Scene; camera: Camera } | null, camera: Camera) {
+    this.updateSun();
+    const r = this.renderer;
+    r.autoClear = false;
+    r.clear();
+    if (under) r.render(under.scene, under.camera);
+    r.clearDepth();
+    const bg = this.scene.background, fog = this.scene.fog;
+    this.scene.background = null;
+    this.scene.fog = null;
+    r.render(this.scene, camera);
+    this.scene.background = bg;
+    this.scene.fog = fog;
+    r.autoClear = true;
   }
 
   render(dt: number) {

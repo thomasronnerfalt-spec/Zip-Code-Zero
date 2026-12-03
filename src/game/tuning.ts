@@ -116,6 +116,26 @@ export const tuning = {
     orderReachM: 0.8, // a waypoint counts as reached this close
     panSpeed: 22, // m/s camera pan with WASD while paused
   },
+  flight: {
+    // Globe start screen + the dive from orbit down onto the street (design update §2).
+    globeAltM: 16_500_000, // start-screen camera altitude (globe fills ~1/3 of the screen height)
+    globeMinAltM: 6_000_000, // wheel zoom limits on the start screen
+    globeMaxAltM: 30_000_000,
+    idleSpinDegPerSec: 3, // slow auto-rotation while nobody touches the globe
+    turnSeconds: 1.0, // rotate the target to the front
+    diveSeconds: 3.4, // orbit -> hover height (log-scale altitude, eased)
+    hoverAltM: 900, // where the dive ends; "Scanning area…" here if the level isn't ready yet
+    landSeconds: 1.6, // hover -> gameplay camera; the buildings rise out of the map meanwhile
+    riseFrom: 0.15, // fraction of the landing when buildings start rising...
+    riseTo: 0.8, // ...and when they're fully up
+    shortStartAltM: 25_000, // shared links skip the globe and dive from city height
+    shortDiveSeconds: 2.0,
+    ascendSeconds: 2.6, // "New location": back up to the globe
+    ascendLiftSeconds: 1.0, // gameplay camera -> hover height (buildings sink)
+    mapFadeStartM: 1_600_000, // flat map tiles start fading in below this altitude ...
+    mapFadeEndM: 600_000, // ... and are fully opaque below this
+    mobileTimeFactor: 0.7, // shorter flight on phones
+  },
   minimap: {
     sizePx: 190,
   },

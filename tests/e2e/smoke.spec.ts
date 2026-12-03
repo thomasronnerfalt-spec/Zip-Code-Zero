@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const fixtures = readdirSync("fixtures").filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();
 
@@ -239,5 +239,57 @@ test("M6 mission: objective HUD, tactical pause + orders, beacon, extraction, en
   const again = (await page.evaluate(() => window.__zcz.mission!()))!;
   expect(again.phase).toBe("beacon");
   expect((await page.evaluate(() => window.__zcz.aliens!()))!.alive).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test("M7 hook: globe start screen, dive into a level, climb back out", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("./");
+  await expect(page.getByText("click anywhere on the globe")).toBeVisible();
+  expect(await page.evaluate(() => window.__zcz.state)).toBe("start");
+  // click the globe (right half of the screen) → "Drop in here" popup with coordinates
+  await page.waitForTimeout(500);
+  await page.mouse.click(850, 360);
+  await expect(page.locator(".drop")).toBeVisible();
+  await expect(page.locator(".drop")).toContainText("°");
+  await page.screenshot({ path: "test-results/screenshots/m7-globe.png" });
+  await page.locator("[data-drop-x]").click();
+  await expect(page.locator(".drop")).toBeHidden();
+
+  // dive (fixture data, so no network): record the phases on the way down
+  await page.getByText("Dev menu").click();
+  await page.locator('[data-fixture="city-block"]').click();
+  await page.waitForFunction(() => !!window.__zcz.flight?.(), null, { timeout: 10_000 });
+  const phases = new Set<string>();
+  for (let i = 0; i < 80; i++) {
+    const f = await page.evaluate(() => window.__zcz.flight!());
+    if (!f) break;
+    phases.add(f.phase);
+    if (i === 12) await page.screenshot({ path: "test-results/screenshots/m7-dive.png" });
+    await page.waitForTimeout(150);
+  }
+  await page.waitForFunction(() => window.__zcz.state === "playing", null, { timeout: 30_000 });
+  expect([...phases]).toEqual(expect.arrayContaining(["turn", "dive", "land"]));
+  await expect(page.locator(".hud-objective")).toBeVisible();
+
+  // Esc: the level sinks, the camera climbs back to the globe and the start panel returns
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => window.__zcz.flight?.()?.kind ?? null)).toBe("ascend");
+  await page.waitForFunction(() => window.__zcz.state === "start", null, { timeout: 15_000 });
+  await expect(page.getByPlaceholder("Enter your street or any place")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("M7 share link opens straight into the level with a short dive", async ({ page }) => {
+  const errors = collectErrors(page);
+  const fixture = JSON.parse(readFileSync("fixtures/real-stockholm-gamla-stan.json", "utf8"));
+  await page.route(/interpreter/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture) }));
+  await page.goto(`./?lat=${fixture.meta.lat}&lon=${fixture.meta.lon}&size=400&seed=3&name=Gamla%20stan`);
+  await expect.poll(() => page.evaluate(() => window.__zcz.flight?.()?.kind ?? null)).toBe("short");
+  await page.waitForFunction(() => window.__zcz.state === "playing", null, { timeout: 30_000 });
+  await expect(page.locator(".hud-title")).toHaveText("Gamla stan");
+  const link = await page.evaluate(() => window.__zcz.shareLink!());
+  expect(link).toContain("seed=3");
+  expect(page.url()).toContain("lat=");
   expect(errors).toEqual([]);
 });

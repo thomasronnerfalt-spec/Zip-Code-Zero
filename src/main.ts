@@ -1,5 +1,5 @@
 import "./ui/style.css";
-import { Group, Plane, Raycaster, Vector2, Vector3 } from "three";
+import { Group, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
 import { Stage } from "./render/stage";
 import { buildLevelView, type LevelView } from "./render/levelScene";
 import { SquadView } from "./render/squadView";
@@ -8,7 +8,13 @@ import { VisionCones } from "./render/visionCones";
 import { Effects } from "./render/effects";
 import { OrderView } from "./render/orderView";
 import { showEndScreen } from "./ui/endScreen";
-import { showStartScreen, type LocationChoice } from "./ui/startScreen";
+import { FEATURED, showStartScreen, type LocationChoice, type StartScreen } from "./ui/startScreen";
+import { showFlightStatus, type FlightStatus } from "./ui/flightStatus";
+import { Earth } from "./render/earth";
+import { MapLayer } from "./render/mapLayer";
+import { pickTileProvider } from "./render/tiles";
+import { GlobeControls } from "./intro/globeControls";
+import { Flight, poseCamera } from "./intro/flight";
 import { showLoadingScreen } from "./ui/loadingScreen";
 import { showHud, type Hud } from "./ui/hud";
 import { showMinimap, type Minimap } from "./ui/minimap";
@@ -25,7 +31,7 @@ import { IdbCache } from "./platform/idbCache";
 
 type P = { x: number; z: number };
 type DebugInfo = {
-  state: "start" | "loading" | "playing" | "ended" | "error";
+  state: "start" | "loading" | "flying" | "playing" | "ended" | "error";
   fps: number;
   frames: number;
   level?: { name: string; stats: GenerateStats; drawCalls: number; triangles: number };
@@ -53,6 +59,10 @@ type DebugInfo = {
   orderTarget?: (i: number, alienId: number | null) => void;
   /** Test hook: put soldier i at (x, z). */
   placeSoldier?: (i: number, x: number, z: number) => void;
+  /** Test hook: the current flight (null when not flying). */
+  flight?: () => { phase: string; kind: string; ready: boolean } | null;
+  /** Test hook: the globe's view. */
+  globeView?: () => { lat: number; lon: number; altM: number };
   /** Test hook: the share link for the current level. */
   shareLink?: () => string;
 };
@@ -86,7 +96,6 @@ let paused = false;
 let endIn = -1; // seconds until the end screen shows (lets the last effects play)
 /** What is on screen now – for Retry and the share link. */
 let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number } | null = null;
-let closeStart: (() => void) | null = null;
 const world = new Group();
 const keys = new Set<string>();
 let firing = false;
@@ -214,79 +223,183 @@ function linkFromUrl(): (LocationChoice & { seed: number }) | null {
 }
 
 // ---------------------------------------------------------------- flow
-function toStart() {
+// Three modes: the globe start screen, the flight (dive down / climb back up, loading hidden inside), and the game.
+type Mode = "globe" | "flight" | "game";
+type LevelOpts = { lat: number; lon: number; sizeM: number; name: string };
+interface Trip {
+  kind: "dive" | "short" | "ascend";
+  flight: Flight;
+  map: MapLayer;
+  status: FlightStatus | null;
+  o: LevelOpts;
+  seed: number;
+  load: () => Promise<OverpassResponse>;
+  data: OverpassResponse | null;
+  ready: boolean;
+  failed: boolean;
+}
+
+let mode: Mode = "globe";
+let trip: Trip | null = null;
+let startUi: StartScreen | null = null;
+const FL = tuning.flight;
+const mobile = matchMedia("(pointer: coarse)").matches || window.innerWidth < 700;
+const timeFactor = mobile ? FL.mobileTimeFactor : 1;
+const tiles = pickTileProvider();
+const earth = new Earth(tiles, mobile ? 2 : 3);
+earth.setPins(FEATURED);
+earth.resize(window.innerWidth, window.innerHeight);
+const diveCam = new PerspectiveCamera(tuning.camera.fovDeg, window.innerWidth / window.innerHeight, 1, 1e7);
+window.addEventListener("resize", () => {
+  earth.resize(window.innerWidth, window.innerHeight);
+  diveCam.aspect = window.innerWidth / window.innerHeight;
+  diveCam.updateProjectionMatrix();
+});
+const globe = new GlobeControls(stage.renderer.domElement, earth, {
+  pin: (i) => { const f = FEATURED[i]; if (f) fly({ lat: f.lat, lon: f.lon, name: f.label, sizeM: startUi?.size() ?? 400 }); },
+  point: (lat, lon, x, y) => startUi?.showDrop(lat, lon, x, y),
+  hover: (i, x, y) => startUi?.tip(i === null ? null : FEATURED[i]?.label ?? null, x, y),
+});
+
+debug.flight = () => trip ? { phase: trip.flight.phase, kind: trip.kind, ready: trip.ready } : null;
+debug.globeView = () => ({ lat: globe.lat, lon: globe.lon, altM: globe.altM });
+
+function showGlobe() {
+  mode = "globe";
+  debug.state = "start";
+  globe.enabled = true;
+  earth.setPinsVisible(true);
+  earth.setTarget(null);
+  startUi?.close();
+  startUi = showStartScreen(ui, {
+    fixtures: fixtureNames,
+    search: (q) => searchPlaces(q, { cache }),
+    play: (c) => fly(c),
+    playFixture: (n) => loadFixture(n),
+  });
+}
+
+/** Remove the level and everything that belongs to it. */
+function teardownLevel() {
   playing = false;
-  current = null;
-  if (location.search) history.replaceState(null, "", location.pathname);
   keys.clear();
   firing = false;
   hud?.remove();
   hud = null;
   clearSession();
-  debug.state = "start";
-  closeStart?.();
-  closeStart = showStartScreen(ui, {
-    fixtures: fixtureNames,
-    search: (q) => searchPlaces(q, { cache }),
-    play: (c) => loadLocation(c),
-    playFixture: (n) => loadFixture(n),
+  view?.dispose();
+  view = null;
+  level = null;
+  world.clear();
+  world.scale.y = 1;
+}
+
+/** Menu / Esc / "New location": fly back up to the globe (or just show it if there is no level). */
+function toStart() {
+  if (location.search) history.replaceState(null, "", location.pathname);
+  if (mode === "game" && level && view && current) {
+    // keep the level on screen while it sinks back into the map; only the UI goes now
+    playing = false;
+    paused = false;
+    keys.clear();
+    firing = false;
+    hud?.remove();
+    hud = null;
+    closeEnd?.();
+    closeEnd = null;
+    panel?.remove();
+    panel = null;
+    minimap?.remove();
+    minimap = null;
+    const { o, seed, data } = current;
+    const rig = stage.rig, f = rig.focusPoint;
+    const map = new MapLayer(tiles, o.lat, o.lon, o.sizeM);
+    stage.scene.add(map.group);
+    view.outside.visible = false;
+    globe.lookAt(o.lat, o.lon);
+    trip = {
+      kind: "ascend", map, status: null, o, seed, data, ready: true, failed: false, load: () => Promise.resolve(data),
+      flight: new Flight({ kind: "ascend", target: { lat: o.lat, lon: o.lon }, fromPose: { fx: f.x, fz: f.z, dist: rig.currentDistance, pitch: rig.pitchRad, yaw: rig.yawRad }, timeFactor }),
+    };
+    mode = "flight";
+    debug.state = "flying";
+    return;
+  }
+  abortTrip();
+  teardownLevel();
+  current = null;
+  showGlobe();
+}
+
+function abortTrip() {
+  if (!trip) return;
+  stage.scene.remove(trip.map.group);
+  trip.map.dispose();
+  trip.status?.remove();
+  trip = null;
+}
+
+/** Pick a place → the camera dives from wherever the globe is looking; the map loads during the flight. */
+function fly(c: LocationChoice, seed = 1, kind: "dive" | "short" = "dive", load?: () => Promise<OverpassResponse>) {
+  startUi?.close();
+  startUi = null;
+  globe.enabled = false;
+  abortTrip();
+  teardownLevel();
+  const lat = roundCoord(c.lat), lon = roundCoord(c.lon);
+  const o: LevelOpts = { lat, lon, sizeM: c.sizeM, name: c.name };
+  const map = new MapLayer(tiles, lat, lon, c.sizeM);
+  stage.scene.add(map.group);
+  earth.setTarget({ lat, lon });
+  earth.setPinsVisible(false);
+  const status = showFlightStatus(ui, c.name);
+  const t: Trip = {
+    kind, map, status, o, seed, data: null, ready: false, failed: false,
+    load: load ?? (() => fetchOverpass(lat, lon, c.sizeM, {
+      cache, onStatus: (m) => status.step(m), postProcess: (d) => trimOsm(d, lat, lon, c.sizeM),
+    }).then((r) => r.data)),
+    flight: new Flight({ kind, target: { lat, lon }, from: { lat: globe.lat, lon: globe.lon, altM: globe.altM }, timeFactor }),
+  };
+  trip = t;
+  mode = "flight";
+  debug.state = "flying";
+  startFetch(t);
+}
+
+function startFetch(t: Trip) {
+  t.failed = false;
+  t.status?.step("Fetching map…");
+  t.load().then((data) => {
+    if (trip !== t) return;
+    t.data = data;
+    t.status?.step(`${data.elements.length} map elements – building streets…`);
+  }, (e) => fail(t, e as Error));
+}
+
+function fail(t: Trip, e: Error) {
+  if (trip !== t || t.failed) return;
+  t.failed = true;
+  debug.state = "error";
+  console.warn(e);
+  const ls = showLoadingScreen(ui, t.o.name, ["Fetching map", "Building streets"]);
+  ls.step(t.data ? 1 : 0);
+  ls.fail(e.message, () => { ls.remove(); if (t.data) { t.failed = false; debug.state = "flying"; } else startFetch(t); }, () => { ls.remove(); toStart(); });
+}
+
+function loadFixture(name: string) {
+  const mod = fixtureModules[`/fixtures/${name}.json`]!;
+  mod().then((m) => {
+    fly({ lat: m.default.meta.lat, lon: m.default.meta.lon, name: `Fixture: ${name}`, sizeM: 400 }, 1, "dive", () => Promise.resolve(m.default));
   });
 }
 
-const STEPS = ["Fetching map", "Building streets", "Deploying aliens", "Ready"];
-const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
-
-async function loadLocation(c: LocationChoice, seed = 1) {
-  closeStart?.();
-  closeStart = null;
-  debug.state = "loading";
-  const lat = roundCoord(c.lat), lon = roundCoord(c.lon);
-  const ls = showLoadingScreen(ui, c.name, STEPS);
-  try {
-    ls.step(0);
-    const { data, fromCache } = await fetchOverpass(lat, lon, c.sizeM, {
-      cache, onStatus: (m) => ls.step(0, m), postProcess: (d) => trimOsm(d, lat, lon, c.sizeM),
-    });
-    ls.step(1, fromCache ? "(cached map)" : `${data.elements.length} map elements`);
-    await nextFrame();
-    await enterLevel(data, { lat, lon, sizeM: c.sizeM, name: c.name }, ls.step, seed);
-    ls.remove();
-  } catch (e) {
-    debug.state = "error";
-    console.warn(e);
-    ls.fail((e as Error).message, () => { ls.remove(); loadLocation(c, seed); }, () => { ls.remove(); toStart(); });
-  }
-}
-
-async function loadFixture(name: string) {
-  closeStart?.();
-  closeStart = null;
-  debug.state = "loading";
-  const ls = showLoadingScreen(ui, `Fixture: ${name}`, STEPS);
-  try {
-    ls.step(0, "(bundled fixture)");
-    const mod = await fixtureModules[`/fixtures/${name}.json`]!();
-    const data = mod.default;
-    ls.step(1);
-    await nextFrame();
-    await enterLevel(data, { lat: data.meta.lat, lon: data.meta.lon, sizeM: 400, name: `Fixture: ${name}` }, ls.step);
-    ls.remove();
-  } catch (e) {
-    debug.state = "error";
-    console.error(e);
-    ls.fail((e as Error).message, () => { ls.remove(); loadFixture(name); }, () => { ls.remove(); toStart(); });
-  }
-}
-
-async function enterLevel(data: OverpassResponse, o: { lat: number; lon: number; sizeM: number; name: string }, step: (i: number, d?: string) => void, seed = 1) {
+/** Generate + build the level (hidden, flat). Called while hovering so the hitch happens over a still view. */
+function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number) {
   const gen = generateLevel(data, { ...o, seed });
   current = { data, o, seed };
   console.info("[mapgen]", gen.stats.counts, gen.stats.timingsMs);
-  step(2, `${gen.stats.counts.buildings} buildings, ${gen.stats.counts.aliens} aliens`);
-  await nextFrame();
-
-  view?.dispose();
   clearSession();
+  view?.dispose();
   world.clear();
   level = gen.level;
   view = buildLevelView(level, gen.grid);
@@ -302,10 +415,18 @@ async function enterLevel(data: OverpassResponse, o: { lat: number; lon: number;
   const sp = level.spawns.player;
   stage.rig.snapTo(new Vector3(sp[0], 0, sp[1]));
   debug.level = { name: level.meta.name, stats: gen.stats, ...view.stats };
-  step(3);
-  await nextFrame();
+  return gen;
+}
 
+/** Level on screen and fully up → HUD on, controls on. */
+function startPlaying() {
+  if (!level || !game || !view) return;
   const lv = level, g = game;
+  world.scale.y = 1;
+  view.outside.visible = true;
+  stage.rig.reset();
+  const sp = lv.spawns.player;
+  stage.rig.snapTo(new Vector3(sp[0], 0, sp[1]));
   hud?.remove();
   hud = showHud(ui, {
     name: lv.meta.name,
@@ -319,21 +440,63 @@ async function enterLevel(data: OverpassResponse, o: { lat: number; lon: number;
   });
   hud.banner("Disable the alien beacon", "Sneak in, hold E at the beacon, then get the squad to the extraction zone");
   if (!/^Fixture/.test(lv.meta.name)) history.replaceState(null, "", shareLink());
+  mode = "game";
   playing = true;
   debug.state = "playing";
+}
+
+/** One frame of the flight. */
+function updateTrip(t: Trip, dt: number) {
+  // Build the level while hovering at scanning height (the frame hitch is hidden there).
+  if (t.data && !t.ready && !t.failed && t.flight.phase === "hover") {
+    try {
+      const gen = prepareLevel(t.data, t.o, t.seed);
+      const sp = gen.level.spawns.player;
+      t.flight.setSpawn({ x: sp[0], z: sp[1] });
+      world.scale.y = 0.001;
+      view!.outside.visible = false;
+      t.ready = true;
+      t.status?.step(`${gen.stats.counts.buildings} buildings · ${gen.stats.counts.aliens} aliens deployed`);
+    } catch (e) {
+      fail(t, e as Error);
+    }
+  }
+  const fr = t.flight.update(dt, t.ready);
+  earth.setView(fr.viewLat, fr.viewLon, fr.altM, fr.globeOffset);
+  earth.update(time);
+  t.map.update(time, dt, fr.mapAlpha, fr.altM);
+  const pc = poseCamera(fr.local);
+  diveCam.position.set(pc.pos.x, pc.pos.y, pc.pos.z);
+  diveCam.up.set(pc.up.x, pc.up.y, pc.up.z);
+  diveCam.lookAt(pc.target.x, pc.target.y, pc.target.z);
+  diveCam.near = Math.max(0.5, pc.pos.y * 0.02);
+  diveCam.far = pc.pos.y * 40 + 3000;
+  diveCam.updateProjectionMatrix();
+  if (t.ready || t.kind === "ascend") world.scale.y = Math.max(0.001, fr.rise);
+  view?.update(time, dt);
+  t.status?.scanning(fr.phase === "hover");
+  stage.renderLayered(earth, diveCam);
+  if (!fr.done) return;
+  stage.scene.remove(t.map.group);
+  t.map.dispose();
+  t.status?.remove();
+  trip = null;
+  earth.setTarget(null);
+  if (t.kind === "ascend") {
+    teardownLevel();
+    current = null;
+    showGlobe();
+  } else {
+    startPlaying();
+  }
 }
 
 function retry() {
   if (!current) return toStart();
   const c = current;
-  const ls = showLoadingScreen(ui, c.o.name, STEPS);
-  debug.state = "loading";
-  playing = false;
-  enterLevel(c.data, c.o, ls.step, c.seed).then(() => ls.remove(), (e) => {
-    debug.state = "error";
-    console.error(e);
-    ls.fail((e as Error).message, () => { ls.remove(); retry(); }, () => { ls.remove(); toStart(); });
-  });
+  teardownLevel();
+  prepareLevel(c.data, c.o, c.seed);
+  startPlaying();
 }
 
 function showEnd() {
@@ -545,10 +708,15 @@ function frame(now: number) {
     endIn -= dt;
     if (endIn < 0 && !closeEnd) showEnd();
   }
-  if (playing && game) updateMissionHud(game); else if (!level) {
-    stage.rig.target.set(Math.sin(time * 0.1) * 30, 0, Math.cos(time * 0.1) * 30);
-  }
+  if (playing && game) updateMissionHud(game);
 
+  if (mode === "globe") {
+    globe.update(dt);
+    earth.update(time);
+    stage.renderer.render(earth.scene, earth.camera);
+  } else if (mode === "flight" && trip) {
+    updateTrip(trip, dt);
+  } else {
   view?.update(time, dt);
   squadView?.update(simDt, time);
   alienView?.update(simTime);
@@ -556,6 +724,7 @@ function frame(now: number) {
   orders?.update(time, paused);
   effects?.update(simDt);
   stage.render(dt);
+  }
   if (view && playing && game) {
     const L = game.squad.leader;
     view.fade.update(focus.set(L.pos.x, 0, L.pos.z), stage.rig.camera.position, dt);
@@ -598,5 +767,5 @@ function updateMissionHud(g: GameSession) {
 
 requestAnimationFrame(frame);
 const linked = linkFromUrl();
-if (linked) loadLocation(linked, linked.seed);
-else toStart();
+if (linked) fly(linked, linked.seed, "short");
+else showGlobe();

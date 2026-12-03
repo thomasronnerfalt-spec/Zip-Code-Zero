@@ -39,6 +39,7 @@ footer { position: absolute; right: 8px; bottom: 6px; font-size: 12px; backgroun
 
 /* The HUD covers the screen but must let mouse input through to the 3D view (id selector above would win otherwise). */
 #ui > .hud { position: absolute; inset: 0; pointer-events: none; }
+#ui > .screen.start, #ui > .flight-layer { pointer-events: none; }
 .hud a { pointer-events: auto; }
 .hud-top { position: absolute; top: 10px; right: 12px; font: 700 13px ui-monospace, monospace; background: rgba(255,255,255,0.8); padding: 4px 8px; border-radius: 8px; }
 .hud-help { position: absolute; left: 12px; bottom: 10px; font-size: 13px; background: rgba(255,255,255,0.8); padding: 4px 10px; border-radius: 8px; }
@@ -131,3 +132,20 @@ button.secondary { background: #fff; color: var(--ink); }
 .endscreen .buttons { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .endscreen button { font-size: 15px; padding: 8px 14px; border-radius: 10px; }
 .hud [hidden], .endscreen [hidden] { display: none !important; }
+
+/* ---- M7: globe start screen + dive ---- */
+.screen.start { background: none; place-items: center start; padding-left: 4vw; pointer-events: none; }
+.screen.start .card { pointer-events: auto; width: min(470px, 92vw); background: rgba(255, 250, 240, 0.94); }
+.screen.start footer, .screen.start .drop, .screen.start .pin-tip { pointer-events: auto; }
+@media (max-width: 900px) { .screen.start { place-items: end center; padding: 0 0 4vh; } .screen.start .card { padding: 16px; } .screen.start h1 { font-size: 30px; } }
+.drop { position: absolute; display: flex; gap: 8px; align-items: center; background: #1d1d26; color: #fff; padding: 8px 10px; border-radius: 12px; border: 2px solid #c06bff; font: 700 14px ui-monospace, monospace; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+.drop button { font-size: 14px; padding: 6px 10px; }
+.drop[hidden], .pin-tip[hidden], .flight-status [hidden] { display: none !important; }
+.pin-tip { position: absolute; background: #1d1d26; color: #ffd23f; padding: 4px 10px; border-radius: 8px; font: 700 13px system-ui, sans-serif; pointer-events: none !important; }
+.flight-status { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; color: #fff; text-shadow: 0 2px 0 #1d1d26, 0 0 12px rgba(0,0,0,0.7); pointer-events: none; text-align: center; }
+.flight-status b { font: 900 22px system-ui, sans-serif; letter-spacing: 1px; }
+.flight-status span { font: 600 14px system-ui, sans-serif; opacity: 0.9; }
+.flight-status .scan { font: 900 16px ui-monospace, monospace; color: #d9a6ff; letter-spacing: 3px; animation: blink 0.7s infinite alternate; }
+@keyframes blink { from { opacity: 1; } to { opacity: 0.4; } }
+.flight-layer { position: absolute; inset: 0; pointer-events: none; }
+.flight-layer footer { pointer-events: auto; }

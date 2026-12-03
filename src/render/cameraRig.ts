@@ -57,6 +57,15 @@ export class CameraRig {
     if (instant) this.distance = d;
   }
 
+  /** Back to the default view (after the dive lands). */
+  reset() {
+    this.yaw = this.yawGoal = 0;
+    this.pitch = this.pitchGoal = T.pitchDeg * DEG;
+    this.distance = this.distanceGoal = T.zoomStart;
+  }
+
+  get pitchRad() { return this.pitch; }
+
   /** Current yaw in radians (for camera-relative movement). 0 = looking north. */
   get yawRad() {
     return this.yaw;

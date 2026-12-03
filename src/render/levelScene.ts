@@ -51,6 +51,8 @@ const toShape = (outer: Ring, holes: Ring[] = []) => {
 export interface LevelView {
   group: Group;
   fade: BuildingFade;
+  /** The plain ground around the level (hidden during the dive so the real map shows there). */
+  outside: Mesh;
   update(t: number, dt: number): void;
   /** Beacon progress / shutdown and the extraction pulse. */
   setMission(progress: number, working: boolean, disabled: boolean): void;
@@ -251,7 +253,7 @@ export function buildLevelView(level: Level, grid: Grid): LevelView {
   });
 
   return {
-    group, fade,
+    group, fade, outside,
     stats: { drawCalls, triangles: Math.round(triangles) },
     setMission(progress, working, disabled) {
       beacon.setState(progress, working, disabled);

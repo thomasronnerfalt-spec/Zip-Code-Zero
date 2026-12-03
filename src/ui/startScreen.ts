@@ -9,6 +9,16 @@ export interface StartScreenHandlers {
   fixtures: string[];
 }
 
+export interface StartScreen {
+  close(): void;
+  /** Area size picked in the panel (meters). */
+  size(): number;
+  /** "Drop in here?" popup at a screen point for a clicked spot on the globe. */
+  showDrop(lat: number, lon: number, clientX: number, clientY: number): void;
+  /** Pin tooltip (null hides). */
+  tip(text: string | null, clientX?: number, clientY?: number): void;
+}
+
 export const FEATURED = [
   { label: "Stockholm – Södermalm", lat: 59.3165, lon: 18.0718 },
   { label: "US suburb – Levittown, NY", lat: 40.7262, lon: -73.5148 },
@@ -17,7 +27,9 @@ export const FEATURED = [
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): () => void {
+const fmt = (lat: number, lon: number) => `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? "N" : "S"} ${Math.abs(lon).toFixed(3)}°${lon >= 0 ? "E" : "W"}`;
+
+export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): StartScreen {
   const el = document.createElement("div");
   el.className = "screen start";
   el.innerHTML = `
@@ -37,7 +49,7 @@ export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): () =
           </select>
         </label>
       </div>
-      <p class="label">Or drop in at:</p>
+      <p class="label">Or drop in at a glowing pin – or click anywhere on the globe:</p>
       <div class="featured">
         ${FEATURED.map((f, i) => `<button type="button" data-featured="${i}">${esc(f.label)}</button>`).join("")}
       </div>
@@ -48,6 +60,8 @@ export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): () =
         </div>
       </details>
     </div>
+    <div class="drop" data-drop hidden><span data-drop-text></span><button type="button" data-drop-go>Drop in here</button><button type="button" class="secondary" data-drop-x aria-label="Close">✕</button></div>
+    <div class="pin-tip" data-tip hidden></div>
     <footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></footer>
   `;
   root.appendChild(el);
@@ -91,5 +105,30 @@ export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): () =
   el.querySelectorAll<HTMLButtonElement>("[data-fixture]").forEach((b) =>
     b.addEventListener("click", () => h.playFixture(b.dataset.fixture!)));
 
-  return () => el.remove();
+  const drop = el.querySelector<HTMLElement>("[data-drop]")!;
+  const tipEl = el.querySelector<HTMLElement>("[data-tip]")!;
+  let dropAt: { lat: number; lon: number } | null = null;
+  el.querySelector("[data-drop-go]")!.addEventListener("click", () => {
+    if (dropAt) h.play({ lat: dropAt.lat, lon: dropAt.lon, name: `Dropped pin ${fmt(dropAt.lat, dropAt.lon)}`, sizeM: sizeM() });
+  });
+  el.querySelector("[data-drop-x]")!.addEventListener("click", () => { drop.hidden = true; dropAt = null; });
+
+  return {
+    close: () => el.remove(),
+    size: sizeM,
+    showDrop(lat, lon, x, y) {
+      dropAt = { lat, lon };
+      el.querySelector("[data-drop-text]")!.textContent = fmt(lat, lon);
+      drop.hidden = false;
+      drop.style.left = `${Math.min(x, window.innerWidth - 300)}px`;
+      drop.style.top = `${Math.max(10, y - 60)}px`;
+    },
+    tip(text, x = 0, y = 0) {
+      tipEl.hidden = !text;
+      if (!text) return;
+      tipEl.textContent = text;
+      tipEl.style.left = `${x + 14}px`;
+      tipEl.style.top = `${y + 10}px`;
+    },
+  };
 }

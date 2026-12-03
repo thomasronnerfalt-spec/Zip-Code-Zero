@@ -4,7 +4,7 @@ A cartoony top-down squad stealth/action game that runs in the browser. Type in 
 
 Live demo: https://thomasronnerfalt-spec.github.io/Zip-Code-Zero/
 
-Status: milestones 1–6 are done (setup, map generation, level rendering, squad, aliens & stealth, mission loop + tactical pause), plus mouse look and a minimap. Next is M7 (the hook: globe start screen and zoom-in dive).
+Status: milestones 1–7 are done (setup, map generation, level rendering, squad, aliens & stealth, mission loop + tactical pause, globe start screen + zoom-in dive with shareable links), plus mouse look and a minimap. Next is M8 (batch testing).
 
 The full spec (original brief + design update) is in [`docs/spec.md`](docs/spec.md).
 
