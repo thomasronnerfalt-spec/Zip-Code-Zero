@@ -6,12 +6,13 @@ import { standHeight, type Grid } from "../mapgen/grid";
  */
 export class Stand {
   private readonly state = new WeakMap<object, { onDeck: boolean; y: number }>();
-  constructor(private readonly grid: Grid | null) {}
+  constructor(private readonly grid: Grid | null, private readonly ground: (x: number, z: number) => number = () => 0) {}
 
   y(key: object, x: number, z: number, dt: number) {
-    if (!this.grid) return 0;
+    if (!this.grid) return this.ground(x, z);
     let s = this.state.get(key);
-    const t = standHeight(this.grid, x, z, s?.onDeck ?? false);
+    const st = standHeight(this.grid, x, z, s?.onDeck ?? false);
+    const t = { onDeck: st.onDeck, y: st.y + this.ground(x, z) };
     if (!s) { s = { onDeck: t.onDeck, y: t.y }; this.state.set(key, s); }
     s.onDeck = t.onDeck;
     s.y += (t.y - s.y) * (1 - Math.exp(-14 * dt));

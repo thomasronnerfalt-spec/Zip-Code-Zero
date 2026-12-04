@@ -1,0 +1,284 @@
+import {
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute,
+  InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshToonMaterial, Quaternion, Shape, Vector2, Vector3,
+} from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { Building, BuildingKind, Ring } from "../mapgen/types";
+import type { BuildingFade } from "./fade";
+import { FACADES, PALETTE, ROOFS } from "./palette";
+
+type Ground = (x: number, z: number) => number;
+
+/** Window styles (shader): 0 houses/flats, 1 shops/offices, 2 industrial strip, 3 church, 4 none. */
+const STYLE: Record<BuildingKind, number> = { residential: 0, commercial: 1, industrial: 2, school: 1, church: 3, other: 0 };
+const PITCHED_TAGS = new Set(["gabled", "hipped", "pyramidal", "half-hipped", "gambrel", "mansard", "saltbox", "side_hipped", "round"]);
+
+export const hash2 = (a: number, b: number) => {
+  let h = Math.imul(Math.round(a * 100) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(Math.round(b * 100), 0xc2b2ae35);
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12;
+  return (h >>> 0) / 4294967296;
+};
+
+export interface BuildingsView {
+  meshes: (Mesh | LineSegments | InstancedMesh)[];
+  /** Top of each building in world y (for the fade). */
+  tops: number[];
+  dispose(): void;
+}
+
+/**
+ * All buildings as one merged mesh: walls extruded from the lowest ground point under the footprint, pitched roofs
+ * (gabled/hipped, from roof:shape or for small rectangular houses), flat roofs with rooftop boxes, chimneys.
+ * Windows and the plinth are painted in the shader from a per-vertex `facade` attribute (no extra geometry).
+ */
+export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground): BuildingsView {
+  const geoms: BufferGeometry[] = [], edges: BufferGeometry[] = [];
+  const tops: number[] = [];
+  const chimneys: Matrix4[] = [], boxes: Matrix4[] = [];
+  const wall = new Color(), roof = new Color(), tmp = new Color();
+
+  buildings.forEach((b, i) => {
+    const pts = b.polygon;
+    const gs = pts.map(([x, z]) => ground(x, z));
+    const gMin = Math.min(...gs), gAvg = gs.reduce((s, v) => s + v, 0) / gs.length;
+    const bottom = gMin - 0.4, top = gAvg + b.heightM;
+    tops.push(top);
+
+    // colours: palette pick, nudged toward OSM building:colour / roof:colour when tagged
+    const v = hash2(pts[0]![0], pts[0]![1]);
+    const facades = FACADES[b.kind];
+    wall.setHex(facades[Math.floor(v * facades.length)]!);
+    if (b.style?.colour && tryColor(tmp, b.style.colour)) wall.lerp(tmp, 0.45);
+    wall.offsetHSL((v - 0.5) * 0.02, 0, (hash2(v, i) - 0.5) * 0.05);
+
+    // roof shape
+    const area = Math.abs(ringArea(pts));
+    const obb = orientedBox(pts);
+    const rect = area / (obb.L * obb.W * 4) > 0.82;
+    const tag = b.style?.roofShape;
+    const small = b.heightM <= 13 && area < 320 && (b.kind === "residential" || b.kind === "other" || b.kind === "church" || b.kind === "school");
+    const pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : small && hash2(i, v) > 0.12);
+    const hipped = pitched && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && hash2(v, 7) < 0.35));
+    const roofH = pitched ? Math.min(obb.W * (hipped ? 0.8 : 0.9), 5) : 0;
+    const eave = Math.max(gAvg + 2.6, top - roofH * 0.7);
+    const roofTop = eave + roofH;
+
+    const pal = b.kind === "church" ? ROOFS.church : pitched ? ROOFS.pitched : ROOFS.flat;
+    roof.setHex(pal[Math.floor(hash2(v, 3) * pal.length)]!);
+    if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(tmp, 0.4);
+    if (!pitched) roof.copy(wall).lerp(roof, 0.75);
+
+    // walls (+ flat roof cap)
+    const g = new ExtrudeGeometry(toShape(pts, b.holes), { depth: eave - bottom, bevelEnabled: false, curveSegments: 1 });
+    g.rotateX(-Math.PI / 2);
+    g.translate(0, bottom, 0);
+    const n = g.attributes.position!.count;
+    const col = new Float32Array(n * 3), fac = new Float32Array(n * 4);
+    const uv = g.attributes.uv!, pos = g.attributes.position!;
+    const style = b.heightM < 4.2 ? 4 : STYLE[b.kind];
+    for (const grp of g.groups) {
+      const side = grp.materialIndex === 1;
+      const c = side ? wall : roof;
+      for (let k = grp.start; k < grp.start + grp.count; k++) {
+        col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+        fac[k * 4] = side ? uv.getX(k) : 0;
+        fac[k * 4 + 1] = pos.getY(k) - gAvg;
+        fac[k * 4 + 2] = eave - gAvg;
+        fac[k * 4 + 3] = side ? style : -1;
+      }
+    }
+    g.clearGroups();
+    g.deleteAttribute("uv");
+    g.setAttribute("color", new BufferAttribute(col, 3));
+    g.setAttribute("facade", new BufferAttribute(fac, 4));
+    const parts: BufferGeometry[] = [g];
+
+    if (pitched) {
+      const r = pitchedRoof(obb, eave, roofH, hipped, roof, wall);
+      parts.push(r);
+      if (hash2(v, 11) < 0.55) {
+        const s = (hash2(v, 13) - 0.5) * obb.L;
+        const cx = obb.cx + obb.ux * s + obb.vx * obb.W * 0.35, cz = obb.cz + obb.uz * s + obb.vz * obb.W * 0.35;
+        chimneys.push(new Matrix4().compose(new Vector3(cx, roofTop - roofH * 0.2, cz), new Quaternion(), new Vector3(0.7, roofH * 0.6 + 1.2, 0.7)));
+      }
+    } else if (area > 250 && b.heightM > 6) {
+      // a few rooftop units on big flat roofs
+      const count = Math.min(4, Math.floor(area / 400) + 1);
+      for (let k = 0; k < count; k++) {
+        const a = (hash2(v, 20 + k) - 0.5) * obb.L * 1.2, c = (hash2(v, 40 + k) - 0.5) * obb.W * 1.2;
+        const x = obb.cx + obb.ux * a + obb.vx * c, z = obb.cz + obb.uz * a + obb.vz * c;
+        if (!inside(pts, x, z)) continue;
+        const w = 1.4 + hash2(v, 60 + k) * 1.6;
+        boxes.push(new Matrix4().compose(new Vector3(x, eave + 0.55, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-obb.uz, obb.ux)), new Vector3(w, 1.1, w * 0.7)));
+      }
+    }
+
+    const merged = parts.length > 1 ? mergeGeometries(parts)! : g;
+    if (parts.length > 1) parts.forEach((p) => p.dispose());
+    merged.setAttribute("bIndex", new BufferAttribute(new Float32Array(merged.attributes.position!.count).fill(i), 1));
+    geoms.push(merged);
+    const e = new EdgesGeometry(merged, 35);
+    e.setAttribute("bIndex", new BufferAttribute(new Float32Array(e.attributes.position!.count).fill(i), 1));
+    edges.push(e);
+  });
+
+  const meshes: BuildingsView["meshes"] = [];
+  const disposables: { dispose(): void }[] = [];
+  if (geoms.length) {
+    const merged = mergeGeometries(geoms)!;
+    geoms.forEach((g) => g.dispose());
+    const mat = new MeshToonMaterial({ vertexColors: true });
+    patchFacade(mat, fade);
+    const mesh = new Mesh(merged, mat);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.name = "buildings";
+    const e = mergeGeometries(edges)!;
+    edges.forEach((g) => g.dispose());
+    const lmat = new LineBasicMaterial({ color: 0x3a3f4a, transparent: true, opacity: 0.4 });
+    fade?.apply(lmat);
+    meshes.push(mesh, new LineSegments(e, lmat));
+    disposables.push(merged, mat, e, lmat);
+  }
+  const inst = (list: Matrix4[], color: number) => {
+    if (!list.length) return;
+    const geo = new BoxGeometry(1, 1, 1), mat = new MeshToonMaterial({ color });
+    const m = new InstancedMesh(geo, mat, list.length);
+    list.forEach((x, k) => m.setMatrixAt(k, x));
+    m.castShadow = m.receiveShadow = true;
+    meshes.push(m);
+    disposables.push(geo, mat);
+  };
+  inst(chimneys, PALETTE.brick);
+  inst(boxes, 0xc9ccd1);
+  return { meshes, tops, dispose: () => disposables.forEach((d) => d.dispose()) };
+}
+
+/** Building material: windows + plinth from the `facade` attribute, chained with the per-building fade. */
+function patchFacade(mat: MeshToonMaterial, fade: BuildingFade | null) {
+  const win = new Color(PALETTE.window);
+  fade?.apply(mat, (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 facade;\nvarying vec4 vFacade;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFacade = facade;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying vec4 vFacade;\nconst vec3 WINDOW = vec3(${win.r.toFixed(3)}, ${win.g.toFixed(3)}, ${win.b.toFixed(3)});`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+if (vFacade.w > -0.5) {
+  float u = vFacade.x, h = vFacade.y, eave = vFacade.z;
+  int style = int(vFacade.w + 0.5);
+  if (h < 0.6) diffuseColor.rgb *= 0.8; // plinth
+  else if (h < 0.75) diffuseColor.rgb *= 0.92;
+  else if (style < 4) {
+    float fy = fract((h - 0.2) / 3.2), fl = floor((h - 0.2) / 3.2);
+    float colW = style == 1 ? 3.0 : style == 3 ? 4.0 : 2.6;
+    float fx = fract(u / colW);
+    bool w = false;
+    if (style == 0) w = fx > 0.3 && fx < 0.7 && fy > 0.34 && fy < 0.8;
+    else if (style == 1) w = fl < 0.5 ? (fx > 0.07 && fx < 0.93 && fy > 0.18 && fy < 0.86) : (fx > 0.14 && fx < 0.86 && fy > 0.3 && fy < 0.82);
+    else if (style == 2) w = fl > 0.5 && fy > 0.55 && fy < 0.78 && fx > 0.08 && fx < 0.92;
+    else w = fx > 0.42 && fx < 0.58 && h > 2.4 && h < eave - 2.0;
+    if (w && h < eave - 0.7) diffuseColor.rgb = mix(WINDOW, diffuseColor.rgb, 0.15);
+    else if (style == 0 && fx > 0.27 && fx < 0.73 && fy > 0.3 && fy < 0.34 && h < eave - 0.7) diffuseColor.rgb *= 0.86; // sill
+  }
+}`);
+  });
+}
+
+/** Gabled or hipped roof over an oriented box, with a small overhang. Gable ends get the wall colour. */
+function pitchedRoof(o: OBB, eave: number, h: number, hipped: boolean, roof: Color, wall: Color): BufferGeometry {
+  const ov = 0.35;
+  const L = o.L + ov, W = o.W + ov;
+  const P = (a: number, c: number, y: number) => [o.cx + o.ux * a + o.vx * c, y, o.cz + o.uz * a + o.vz * c];
+  const pos: number[] = [], col: number[] = [];
+  const centre = [o.cx, eave + h / 3, o.cz];
+  const tri = (a: number[], b: number[], c: number[], cc: Color) => {
+    // wind every triangle so it faces away from the roof's centre (outward / up, underside down)
+    const ux = b[0]! - a[0]!, uy = b[1]! - a[1]!, uz = b[2]! - a[2]!, vx = c[0]! - a[0]!, vy = c[1]! - a[1]!, vz = c[2]! - a[2]!;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const mx = (a[0]! + b[0]! + c[0]!) / 3 - centre[0]!, my = (a[1]! + b[1]! + c[1]!) / 3 - centre[1]!, mz = (a[2]! + b[2]! + c[2]!) / 3 - centre[2]!;
+    if (nx * mx + ny * my + nz * mz < 0) [b, c] = [c, b];
+    pos.push(...a, ...b, ...c);
+    for (let k = 0; k < 3; k++) col.push(cc.r, cc.g, cc.b);
+  };
+  const quad = (a: number[], b: number[], c: number[], d: number[], cc: Color) => { tri(a, b, c, cc); tri(a, c, d, cc); };
+  const y0 = eave - ov * (h / W), y1 = eave + h;
+  const r = hipped ? Math.max(0, L - W) : L; // ridge half length
+  const ridgeA = P(-r, 0, y1), ridgeB = P(r, 0, y1);
+  // two long slopes (normals up/outward: wind so cross product points up)
+  quad(P(-L, W, y0), P(L, W, y0), ridgeB, ridgeA, roof);
+  quad(P(L, -W, y0), P(-L, -W, y0), ridgeA, ridgeB, roof);
+  if (hipped) {
+    tri(P(L, W, y0), P(L, -W, y0), ridgeB, roof);
+    tri(P(-L, -W, y0), P(-L, W, y0), ridgeA, roof);
+  } else {
+    // gable ends: wall-coloured triangles flush with the wall, roof edge over them
+    const yW = eave;
+    tri(P(o.L, o.W, yW), P(o.L, -o.W, yW), P(o.L, 0, y1 - (ov * h) / W), wall);
+    tri(P(-o.L, -o.W, yW), P(-o.L, o.W, yW), P(-o.L, 0, y1 - (ov * h) / W), wall);
+  }
+  // underside of the overhang so it doesn't look paper-thin from low angles
+  quad(P(L, W, y0), P(-L, W, y0), P(-L, -W, y0), P(L, -W, y0), roof.clone().multiplyScalar(0.7));
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new Float32BufferAttribute(col, 3));
+  g.setAttribute("facade", new Float32BufferAttribute(new Float32Array((pos.length / 3) * 4).map((_, k) => (k % 4 === 3 ? -1 : 0)), 4));
+  g.computeVertexNormals();
+  return g;
+}
+
+interface OBB { cx: number; cz: number; ux: number; uz: number; vx: number; vz: number; L: number; W: number }
+
+/** Minimum-area oriented box over the polygon's edge directions. L ≥ W are half sizes; u = long axis. */
+export function orientedBox(pts: Ring): OBB {
+  let best: OBB | null = null, bestArea = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!, b = pts[(i + 1) % pts.length]!;
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d < 0.5) continue;
+    const ux = (b[0] - a[0]) / d, uz = (b[1] - a[1]) / d, vx = -uz, vz = ux;
+    let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+    for (const p of pts) {
+      const u = p[0] * ux + p[1] * uz, v = p[0] * vx + p[1] * vz;
+      minU = Math.min(minU, u); maxU = Math.max(maxU, u); minV = Math.min(minV, v); maxV = Math.max(maxV, v);
+    }
+    const area = (maxU - minU) * (maxV - minV);
+    if (area < bestArea) {
+      bestArea = area;
+      const cu = (minU + maxU) / 2, cv = (minV + maxV) / 2, hu = (maxU - minU) / 2, hv = (maxV - minV) / 2;
+      const cx = ux * cu + vx * cv, cz = uz * cu + vz * cv;
+      best = hu >= hv ? { cx, cz, ux, uz, vx, vz, L: hu, W: hv } : { cx, cz, ux: vx, uz: vz, vx: -ux, vz: -uz, L: hv, W: hu };
+    }
+  }
+  return best ?? { cx: pts[0]![0], cz: pts[0]![1], ux: 1, uz: 0, vx: 0, vz: 1, L: 0.5, W: 0.5 };
+}
+
+function ringArea(r: Ring) {
+  let s = 0;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[j]![0] - r[i]![0]) * (r[j]![1] + r[i]![1]);
+  return s / 2;
+}
+
+function inside(r: Ring, x: number, z: number) {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i]!, b = r[j]!;
+    if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+
+/** OSM colour values: #hex, hex without #, or CSS colour names. False (colour untouched) for anything else. */
+function tryColor(c: Color, v: string) {
+  const s = v.trim().toLowerCase();
+  if (/^#?([0-9a-f]{3}|[0-9a-f]{6})$/.test(s)) { c.setStyle(s.startsWith("#") ? s : "#" + s); return true; }
+  const named = (Color as unknown as { NAMES: Record<string, number> }).NAMES[s.replace(/[\s_-]/g, "")];
+  if (named === undefined) return false;
+  c.setHex(named);
+  return true;
+}
+
+const toShape = (outer: Ring, holes: Ring[] = []) => {
+  const s = new Shape(outer.map(([x, z]) => new Vector2(x, -z)));
+  for (const h of holes) s.holes.push(new Shape(h.map(([x, z]) => new Vector2(x, -z))));
+  return s;
+};

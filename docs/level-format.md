@@ -24,6 +24,7 @@ type Level = {
   trees:     Vec2[];
   props:     { kind: "car"|"dumpster"|"busstop"|"fence"|"crates"; pos: Vec2; rotY }[];
   spawns:    { player: Vec2; aliens: Vec2[]; objective: Vec2; extraction: Vec2 };
+  terrain?:  { stepM /* 10 */; heights: number[] /* row by row along z from (−size/2, −size/2), m, relative to the player spawn */ };
 };
 type Vec2 = [x, z];
 type Ring = Vec2[]; // open: first point is not repeated
@@ -33,6 +34,9 @@ Changes vs. the original brief: `version`, `meta.seed`, optional `holes` (courty
 and `RoadKind` is a fixed set: motorway, primary, secondary, tertiary, residential, service, pedestrian,
 footway, path, cycleway, steps, track, rail, other.
 
+- `terrain` is drawn only (ground, roads, buildings, characters are lifted onto it); gameplay stays on the flat 2D grid.
+  It is left out when the place is flat (relief under 1.5 m). Source: AWS Terrain Tiles (Terrarium, z14), loaded during the
+  flight with a 6 s timeout; fixtures carry the same data in a `relief` field so tests and offline play have hills.
 - `id` is the OSM id prefixed with `w` (way) or `r` (relation); a suffix `_n` marks pieces of a split/clipped shape.
 - `areas` are sorted in draw order: grass, park, forest, plaza, parking, water.
 - `rotY` follows Three.js: rotation about +Y; a prop's local +X axis points along `(cos rotY, -sin rotY)` in (x, z).

@@ -26,6 +26,9 @@ const GOO = [0x9bff6a, 0x6fe03a, 0xc06bff, 0x9b4fe0];
 /** Short-lived effects from pooled meshes: tracers, flashes, goo, noise rings, throwables, explosions. */
 export class Effects {
   readonly group = new Group();
+  /** Ground height (terrain); set by the level. */
+  ground: (x: number, z: number) => number = () => 0;
+  private gh = (p: P) => this.ground(p.x, p.z);
   private readonly box = new BoxGeometry(1, 1, 1);
   private readonly ball = new SphereGeometry(1, 10, 8);
   private readonly disc = new CircleGeometry(1, 24);
@@ -63,7 +66,7 @@ export class Effects {
 
   private flat(fx: Fx, at: P, y: number, scale: number) {
     fx.mesh.rotation.x = -Math.PI / 2;
-    fx.mesh.position.set(at.x, y, at.z);
+    fx.mesh.position.set(at.x, y + this.gh(at), at.z);
     fx.mesh.scale.setScalar(scale);
   }
 
@@ -74,7 +77,7 @@ export class Effects {
     if (first) {
       const flash = this.take(this.ball, 0xffe066, 0.06);
       flash.grow = 3;
-      flash.mesh.position.set(first.from.x, y, first.from.z);
+      flash.mesh.position.set(first.from.x, y + this.gh(first.from), first.from.z);
       flash.mesh.scale.setScalar(0.25);
     }
     for (const t of tracers) {
@@ -82,7 +85,7 @@ export class Effects {
       if (t.hit === "wall" || t.hit === "cover") {
         const puff = this.take(this.ball, IMPACT[t.hit], 0.22);
         puff.grow = 1.5;
-        puff.mesh.position.set(t.to.x, y, t.to.z);
+        puff.mesh.position.set(t.to.x, y + this.gh(t.to), t.to.z);
         puff.mesh.scale.setScalar(0.18);
       }
     }
@@ -92,7 +95,7 @@ export class Effects {
     const dx = to.x - from.x, dz = to.z - from.z, len = Math.hypot(dx, dz);
     if (len < 0.3) return;
     const tr = this.take(this.box, color, 0.09);
-    tr.mesh.position.set((from.x + to.x) / 2, y, (from.z + to.z) / 2);
+    tr.mesh.position.set((from.x + to.x) / 2, y + (this.gh(from) + this.gh(to)) / 2, (from.z + to.z) / 2);
     tr.mesh.rotation.y = Math.atan2(dx, dz);
     tr.mesh.scale.set(0.07, 0.07, len);
   }
@@ -103,7 +106,7 @@ export class Effects {
     this.tracer(from, to, ALIEN_TRACER, y);
     const flash = this.take(this.ball, ALIEN_TRACER, 0.1);
     flash.grow = 3;
-    flash.mesh.position.set(from.x, y, from.z);
+    flash.mesh.position.set(from.x, y + this.gh(from), from.z);
     flash.mesh.scale.setScalar(0.3);
   }
 
@@ -117,7 +120,7 @@ export class Effects {
       d.vz = Math.cos(ang) * sp;
       d.vy = 2.5 + this.rnd() * 3;
       d.gravity = 14;
-      d.mesh.position.set(at.x, 1.2, at.z);
+      d.mesh.position.set(at.x, 1.2 + this.gh(at), at.z);
       d.mesh.scale.setScalar(0.1 + this.rnd() * 0.12);
     }
     const splat = this.take(this.disc, GOO[Math.floor(this.rnd() * 2)]!, big ? 10 : 7, 0.75);
@@ -154,7 +157,7 @@ export class Effects {
 
   explosion(at: P, radius: number) {
     const core = this.take(this.ball, 0xffb13b, 0.45);
-    core.mesh.position.set(at.x, 1, at.z);
+    core.mesh.position.set(at.x, 1 + this.gh(at), at.z);
     core.mesh.scale.setScalar(0.5);
     core.growTo = radius * 0.8;
     const ring = this.take(this.ring, 0xff6a2b, 0.5, 0.9);
@@ -167,7 +170,7 @@ export class Effects {
       d.vz = Math.cos(ang) * sp;
       d.vy = 4 + this.rnd() * 5;
       d.gravity = 12;
-      d.mesh.position.set(at.x, 0.8, at.z);
+      d.mesh.position.set(at.x, 0.8 + this.gh(at), at.z);
       d.mesh.scale.setScalar(0.15 + this.rnd() * 0.2);
     }
     const scorch = this.take(this.disc, 0x3a3530, 12, 0.5);
@@ -189,16 +192,17 @@ export class Effects {
         const a = fx.arc;
         a.t = Math.min(a.flight, a.t + dt);
         const u = a.t / a.flight;
-        fx.mesh.position.set(a.from.x + (a.to.x - a.from.x) * u, 0.25 + 1.2 * (1 - u) + 4 * a.h * u * (1 - u) * 0.25, a.from.z + (a.to.z - a.from.z) * u);
+        { const ax = a.from.x + (a.to.x - a.from.x) * u, az = a.from.z + (a.to.z - a.from.z) * u; fx.mesh.position.set(ax, this.ground(ax, az) + 0.25 + 1.2 * (1 - u) + 4 * a.h * u * (1 - u) * 0.25, az); }
         fx.mat.opacity = u < 1 || !fx.blink ? 1 : 0.35 + 0.65 * (Math.sin(fx.life * fx.blink * Math.PI * 2) > 0 ? 1 : 0);
         continue;
       }
       if (fx.gravity) {
         fx.vy -= fx.gravity * dt;
         fx.mesh.position.x += fx.vx * dt;
-        fx.mesh.position.y = Math.max(0.12, fx.mesh.position.y + fx.vy * dt);
+        const floor = this.ground(fx.mesh.position.x, fx.mesh.position.z) + 0.12;
+        fx.mesh.position.y = Math.max(floor, fx.mesh.position.y + fx.vy * dt);
         fx.mesh.position.z += fx.vz * dt;
-        if (fx.mesh.position.y <= 0.12) { fx.vx *= 0.5; fx.vz *= 0.5; fx.vy = 0; }
+        if (fx.mesh.position.y <= floor) { fx.vx *= 0.5; fx.vz *= 0.5; fx.vy = 0; }
       }
       if (fx.growTo) {
         const s = fx.growTo * (1 - k * k) + 0.2 * k; // ease-out

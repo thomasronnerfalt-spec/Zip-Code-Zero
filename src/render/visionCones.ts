@@ -17,7 +17,7 @@ export class VisionCones {
   enabled = true;
   private readonly meshes: Mesh[];
 
-  constructor(private readonly grid: Grid, private readonly aliens: Alien[]) {
+  constructor(private readonly grid: Grid, private readonly aliens: Alien[], private readonly ground: (x: number, z: number) => number = () => 0) {
     const index: number[] = [];
     for (let k = 0; k < RAYS - 1; k++) index.push(0, k + 1, k + 2);
     this.meshes = aliens.map(() => {
@@ -44,12 +44,13 @@ export class VisionCones {
       const half = (def.visionHalfAngleDeg * Math.PI / 180) * (alerted ? S.alertedVisionFactor : 1);
       const pos = mesh.geometry.getAttribute("position") as BufferAttribute;
       const y = 0.16;
-      pos.setXYZ(0, a.pos.x, y, a.pos.z);
+      pos.setXYZ(0, a.pos.x, y + this.ground(a.pos.x, a.pos.z), a.pos.z);
       for (let k = 0; k < RAYS; k++) {
         const ang = a.facing - half + (2 * half * k) / (RAYS - 1);
         const dx = Math.sin(ang), dz = Math.cos(ang);
         const d = raycast(this.grid, [a.pos.x, a.pos.z], dx, dz, range, BLOCK_SIGHT).dist;
-        pos.setXYZ(k + 1, a.pos.x + dx * d, y, a.pos.z + dz * d);
+        const px = a.pos.x + dx * d, pz = a.pos.z + dz * d;
+        pos.setXYZ(k + 1, px, y + this.ground(px, pz), pz);
       }
       pos.needsUpdate = true;
       mesh.geometry.computeBoundingSphere();

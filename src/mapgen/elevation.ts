@@ -69,3 +69,49 @@ export function levelRelief(tiles: Map<string, RgbTile>, lat: number, lon: numbe
   }
   return { minM: sorted[0]!, maxM: sorted[sorted.length - 1]!, reliefM: Math.round((q(0.95) - q(0.05)) * 10) / 10, maxSlopePct: Math.round(maxSlope * 1000) / 10, stepM, heights };
 }
+
+// ------------------------------------------------------------ terrain in a level
+
+/** Height of the ground at (x, z) in level meters (bilinear over `level.terrain`); 0 when the level is flat. */
+export function terrainHeight(t: Terrain | undefined, sizeM: number, x: number, z: number): number {
+  if (!t) return 0;
+  const n = Math.round(Math.sqrt(t.heights.length));
+  const fx = Math.max(0, Math.min(n - 1.0001, (x + sizeM / 2) / t.stepM));
+  const fz = Math.max(0, Math.min(n - 1.0001, (z + sizeM / 2) / t.stepM));
+  const ix = Math.floor(fx), iz = Math.floor(fz), ax = fx - ix, az = fz - iz;
+  const h = (i: number, j: number) => t.heights[j * n + i]!;
+  return (h(ix, iz) * (1 - ax) + h(ix + 1, iz) * ax) * (1 - az) + (h(ix, iz + 1) * (1 - ax) + h(ix + 1, iz + 1) * ax) * az;
+}
+
+export interface Terrain {
+  /** Grid spacing; the grid starts at (−size/2, −size/2) and covers the level, row by row along z. */
+  stepM: number;
+  /** Heights relative to the player spawn (so the spawn is at y = 0), smoothed. */
+  heights: number[];
+}
+
+/**
+ * Turn a measured relief into level terrain: heights relative to the player spawn, lightly smoothed (DEM noise
+ * and building tops in the data), and flattened to nothing when the place is basically flat.
+ */
+export function makeTerrain(r: Pick<Relief, "stepM" | "heights" | "reliefM">, sizeM: number, spawn: [number, number], minReliefM = 1.5): Terrain | undefined {
+  if (r.reliefM < minReliefM) return undefined;
+  const n = Math.round(Math.sqrt(r.heights.length));
+  let h = r.heights.slice();
+  for (let pass = 0; pass < 2; pass++) {
+    const o = h.slice();
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      let s = 0, w = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const a = i + di, b = j + dj;
+        if (a < 0 || b < 0 || a >= n || b >= n) continue;
+        const k = di === 0 && dj === 0 ? 4 : di === 0 || dj === 0 ? 2 : 1;
+        s += o[b * n + a]! * k; w += k;
+      }
+      h[j * n + i] = s / w;
+    }
+  }
+  const base = terrainHeight({ stepM: r.stepM, heights: h }, sizeM, spawn[0], spawn[1]);
+  h = h.map((v) => Math.round((v - base) * 100) / 100);
+  return { stepM: r.stepM, heights: h };
+}

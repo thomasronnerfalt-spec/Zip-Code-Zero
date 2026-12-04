@@ -84,7 +84,11 @@ export interface Level {
   trees: Vec2[];
   props: Prop[];
   spawns: Spawns;
+  /** Ground height (optional – flat when missing). Drawn only: gameplay stays on the 2D grid. */
+  terrain?: Terrain;
 }
+
+import type { Terrain } from "./elevation";
 
 // ---- Raw Overpass JSON ------------------------------------------------------
 

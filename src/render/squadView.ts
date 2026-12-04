@@ -16,8 +16,8 @@ export class SquadView {
 
   readonly stand: Stand;
 
-  constructor(private readonly squad: Squad, grid: Grid | null = null) {
-    this.stand = new Stand(grid);
+  constructor(private readonly squad: Squad, grid: Grid | null = null, ground: (x: number, z: number) => number = () => 0) {
+    this.stand = new Stand(grid, ground);
     this.models = squad.members.map((m) => {
       const g = makeSoldier(m.color, m.id);
       g.position.set(m.pos.x, 0, m.pos.z);

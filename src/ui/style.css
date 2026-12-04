@@ -158,3 +158,4 @@ button.secondary { background: #fff; color: var(--ink); }
 .audio-panel input[type="range"] { width: 130px; }
 .audio-panel[hidden] { display: none; }
 .hud-top { right: 62px !important; }
+.audio-panel .gfx-title { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(0,0,0,.12); font-weight: 700; font-size: 12px; }

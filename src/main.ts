@@ -1,3 +1,5 @@
+import { makeTerrain, type Relief } from "./mapgen/elevation";
+import { loadRelief } from "./platform/terrainLoader";
 import "./ui/style.css";
 import { Group, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
 import { Stage } from "./render/stage";
@@ -89,7 +91,7 @@ const cache = new IdbCache();
 // Nothing plays before the first click/key (autoplay rules); after that the engine runs for the whole session.
 const audio = new AudioEngine();
 const sound = new GameAudio(audio);
-const audioUi = showAudioPanel(document.getElementById("ui")!, audio);
+const audioUi = showAudioPanel(document.getElementById("ui")!, audio, { get: () => stage.post.settings, set: (s) => stage.post.apply(s) });
 const unlockAudio = () => { audio.unlock(); };
 window.addEventListener("pointerdown", unlockAudio, { capture: true });
 window.addEventListener("keydown", unlockAudio, { capture: true });
@@ -120,7 +122,8 @@ let closeEnd: (() => void) | null = null;
 let paused = false;
 let endIn = -1; // seconds until the end screen shows (lets the last effects play)
 /** What is on screen now – for Retry and the share link. */
-let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number } | null = null;
+type TerrainRelief = Pick<Relief, "stepM" | "heights" | "reliefM">;
+let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number; relief?: TerrainRelief } | null = null;
 const world = new Group();
 const keys = new Set<string>();
 let firing = false;
@@ -181,7 +184,8 @@ debug.placeSoldier = (i, x, z) => {
 };
 debug.shareLink = () => shareLink();
 debug.bridges = () => (level?.roads ?? []).filter((r) => r.bridge).map((r) => ({ line: r.line, deckM: r.bridge!.deckM, kind: r.kind }));
-debug.soldierY = (i) => { const m = game?.squad.members[i]; return m && squadView ? squadView.stand.last(m) : 0; };
+// height above the ground under the soldier (deck height when on a bridge)
+debug.soldierY = (i) => { const m = game?.squad.members[i]; return m && squadView && view ? squadView.stand.last(m) - view.ground(m.pos.x, m.pos.z) : 0; };
 debug.tilt = (dy) => stage.rig.orbit(0, dy);
 debug.aliens = () => {
   const aliens = game?.aliens ?? [];
@@ -263,6 +267,10 @@ interface Trip {
   seed: number;
   load: () => Promise<OverpassResponse>;
   data: OverpassResponse | null;
+  /** Terrain heights (undefined = flat); `terrainDone` once known (or given up). */
+  relief?: TerrainRelief;
+  terrainDone: boolean;
+  dataAt: number;
   ready: boolean;
   failed: boolean;
 }
@@ -351,7 +359,7 @@ function toStart() {
     sound.detach();
     sound.setScene("flight");
     trip = {
-      kind: "ascend", map, status: null, o, seed, data, ready: true, failed: false, load: () => Promise.resolve(data),
+      kind: "ascend", map, status: null, o, seed, data, ready: true, failed: false, terrainDone: true, dataAt: 0, load: () => Promise.resolve(data),
       flight: new Flight({ kind: "ascend", target: { lat: o.lat, lon: o.lon }, fromPose: { fx: f.x, fz: f.z, dist: rig.currentDistance, pitch: rig.pitchRad, yaw: rig.yawRad }, timeFactor }),
     };
     mode = "flight";
@@ -373,7 +381,7 @@ function abortTrip() {
 }
 
 /** Pick a place → the camera dives from wherever the globe is looking; the map loads during the flight. */
-function fly(c: LocationChoice, seed = 1, kind: "dive" | "short" = "dive", load?: () => Promise<OverpassResponse>) {
+function fly(c: LocationChoice, seed = 1, kind: "dive" | "short" = "dive", load?: () => Promise<OverpassResponse>, relief?: TerrainRelief) {
   startUi?.close();
   startUi = null;
   globe.enabled = false;
@@ -388,7 +396,7 @@ function fly(c: LocationChoice, seed = 1, kind: "dive" | "short" = "dive", load?
   const status = showFlightStatus(ui, c.name);
   sound.setScene("flight");
   const t: Trip = {
-    kind, map, status, o, seed, data: null, ready: false, failed: false,
+    kind, map, status, o, seed, data: null, ready: false, failed: false, terrainDone: !!relief, dataAt: 0, ...(relief ? { relief } : {}),
     load: load ?? (() => fetchOverpass(lat, lon, c.sizeM, {
       cache, onStatus: (m) => status.step(m), postProcess: (d) => trimOsm(d, lat, lon, c.sizeM),
     }).then((r) => r.data)),
@@ -398,6 +406,7 @@ function fly(c: LocationChoice, seed = 1, kind: "dive" | "short" = "dive", load?
   mode = "flight";
   debug.state = "flying";
   startFetch(t);
+  if (!relief) loadRelief(lat, lon, c.sizeM).then((r) => { if (r) t.relief = r; t.terrainDone = true; });
 }
 
 function startFetch(t: Trip) {
@@ -406,6 +415,7 @@ function startFetch(t: Trip) {
   t.load().then((data) => {
     if (trip !== t) return;
     t.data = data;
+    t.dataAt = performance.now();
     t.status?.step(`${data.elements.length} map elements – building streets…`);
   }, (e) => fail(t, e as Error));
 }
@@ -423,28 +433,34 @@ function fail(t: Trip, e: Error) {
 function loadFixture(name: string) {
   const mod = fixtureModules[`/fixtures/${name}.json`]!;
   mod().then((m) => {
-    fly({ lat: m.default.meta.lat, lon: m.default.meta.lon, name: `Fixture: ${name}`, sizeM: 400 }, 1, "dive", () => Promise.resolve(m.default));
+    fly({ lat: m.default.meta.lat, lon: m.default.meta.lon, name: `Fixture: ${name}`, sizeM: 400 }, 1, "dive", () => Promise.resolve(m.default), (m.default as { relief?: TerrainRelief }).relief);
   });
 }
 
 /** Generate + build the level (hidden, flat). Called while hovering so the hitch happens over a still view. */
-function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number) {
+function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief?: TerrainRelief) {
   const gen = generateLevel(data, { ...o, seed });
-  current = { data, o, seed };
+  current = { data, o, seed, ...(relief ? { relief } : {}) };
+  const terrain = relief ? makeTerrain(relief, gen.level.meta.sizeM, gen.level.spawns.player) : undefined;
+  if (terrain) gen.level.terrain = terrain;
   console.info("[mapgen]", gen.stats.counts, gen.stats.timingsMs);
   clearSession();
   view?.dispose();
   world.clear();
   level = gen.level;
-  view = buildLevelView(level, gen.grid);
+  view = buildLevelView(level, gen.grid, stage.renderer);
+  const ground = view.ground;
   game = new GameSession(level, gen.grid);
-  squadView = new SquadView(game.squad, gen.grid);
-  alienView = new AlienView(game.aliens, gen.grid);
-  cones = new VisionCones(gen.grid, game.aliens);
+  squadView = new SquadView(game.squad, gen.grid, ground);
+  alienView = new AlienView(game.aliens, gen.grid, ground);
+  cones = new VisionCones(gen.grid, game.aliens, ground);
   cones.enabled = conesOn;
   effects = new Effects();
-  orders = new OrderView(game.squad, game.aliens, gen.grid);
+  effects.ground = ground;
+  orders = new OrderView(game.squad, game.aliens, gen.grid, ground);
   world.add(view.group, cones.group, orders.group, squadView.group, alienView.group, effects.group);
+  stage.post.clearGlow();
+  for (const o of view.glow) stage.post.glow(o);
   stage.setWorld(world);
   const sp = level.spawns.player;
   stage.rig.snapTo(new Vector3(sp[0], 0, sp[1]));
@@ -484,9 +500,9 @@ function startPlaying() {
 /** One frame of the flight. */
 function updateTrip(t: Trip, dt: number) {
   // Build the level while hovering at scanning height (the frame hitch is hidden there).
-  if (t.data && !t.ready && !t.failed && t.flight.phase === "hover") {
+  if (t.data && !t.ready && !t.failed && t.flight.phase === "hover" && (t.terrainDone || performance.now() - t.dataAt > 5000)) {
     try {
-      const gen = prepareLevel(t.data, t.o, t.seed);
+      const gen = prepareLevel(t.data, t.o, t.seed, t.relief);
       const sp = gen.level.spawns.player;
       t.flight.setSpawn({ x: sp[0], z: sp[1] });
       world.scale.y = 0.001;
@@ -533,7 +549,7 @@ function retry() {
   if (!current) return toStart();
   const c = current;
   teardownLevel();
-  prepareLevel(c.data, c.o, c.seed);
+  prepareLevel(c.data, c.o, c.seed, c.relief);
   startPlaying();
 }
 
@@ -740,7 +756,7 @@ function frame(now: number) {
     });
     for (const ev of events) { present(ev); sound.event(ev); }
     const L = game.squad.leader;
-    stage.rig.target.set(L.pos.x, squadView ? squadView.stand.last(L) * 0.7 : 0, L.pos.z);
+    stage.rig.target.set(L.pos.x, squadView ? squadView.stand.last(L) : 0, L.pos.z);
     if (game.mission.over && endIn < 0) endIn = 1.4;
   }
   if (endIn >= 0) {
@@ -768,7 +784,7 @@ function frame(now: number) {
   }
   if (view && playing && game) {
     const L = game.squad.leader;
-    view.fade.update(focus.set(L.pos.x, 0, L.pos.z), stage.rig.camera.position, dt);
+    view.fade.update(focus.set(L.pos.x, squadView ? squadView.stand.last(L) : 0, L.pos.z), stage.rig.camera.position, dt);
     minimap?.update(game.squad.members.map((m, i) => ({ x: m.pos.x, z: m.pos.z, heading: m.facing, color: m.color, active: i === game!.squad.active, alive: m.alive })), stage.rig.camera);
     panel?.update();
   }

@@ -27,9 +27,10 @@ export class BuildingFade {
   }
 
   /** Patch a built-in material so it reads the fade texture. Geometry must have a `bIndex` attribute. */
-  apply(material: Material) {
+  apply(material: Material, extra?: (shader: Parameters<Material["onBeforeCompile"]>[0]) => void) {
     const tex = this.texture, w = TEX_W, h = this.texH;
     material.onBeforeCompile = (shader) => {
+      extra?.(shader);
       shader.uniforms.fadeTex = { value: tex };
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", `#include <common>
@@ -50,7 +51,7 @@ float bayer4(vec2 p) {
         .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
 if (vFade < 0.995 && vFade < bayer4(gl_FragCoord.xy)) discard;`);
     };
-    material.customProgramCacheKey = () => "building-fade";
+    material.customProgramCacheKey = () => (extra ? "building-fade-facade" : "building-fade");
   }
 
   /**
@@ -92,6 +93,9 @@ if (vFade < 0.995 && vFade < bayer4(gl_FragCoord.xy)) discard;`);
     }
     if (dirty) this.texture.needsUpdate = true;
   }
+
+  /** Building tops in world y (set after the meshes are built on the terrain). */
+  setHeights(tops: number[]) { this.heights = tops; }
 
   dispose() { this.texture.dispose(); }
 }

@@ -19,9 +19,9 @@ export class OrderView {
   private readonly targetGeo = new RingGeometry(1.25, 1.45, 32);
 
   /** Order markers sit on a bridge deck where there is one. */
-  private up(p: { x: number; z: number }) { return this.grid ? standHeight(this.grid, p.x, p.z, true).y : 0; }
+  private up(p: { x: number; z: number }) { return this.ground(p.x, p.z) + (this.grid ? standHeight(this.grid, p.x, p.z, true).y : 0); }
 
-  constructor(private readonly squad: Squad, private readonly aliens: Alien[], private readonly grid: Grid | null = null) {
+  constructor(private readonly squad: Squad, private readonly aliens: Alien[], private readonly grid: Grid | null = null, private readonly ground: (x: number, z: number) => number = () => 0) {
     const max = tuning.pause.orderMaxQueue;
     for (const m of squad.members) {
       const geo = new BufferGeometry();

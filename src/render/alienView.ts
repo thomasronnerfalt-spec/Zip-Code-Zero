@@ -53,8 +53,8 @@ export class AlienView {
   private lastTime = 0;
   private readonly grid: Grid | null;
 
-  constructor(private readonly aliens: Alien[], grid: Grid | null = null) {
-    this.stand = new Stand(grid);
+  constructor(private readonly aliens: Alien[], grid: Grid | null = null, private readonly ground: (x: number, z: number) => number = () => 0) {
+    this.stand = new Stand(grid, ground);
     this.grid = grid;
     this.rigs = aliens.map((a) => {
       const model = a.kind === "brute" ? makeAlienBrute() : makeAlienDrone();
@@ -132,7 +132,8 @@ export class AlienView {
       if (a.lastSeenPos && a.lastSeenFor < LK) {
         this.setGhost(r, true);
         g.visible = true;
-        g.position.set(a.lastSeenPos.x, this.grid ? standHeight(this.grid, a.lastSeenPos.x, a.lastSeenPos.z, base > 0.5).y : 0, a.lastSeenPos.z);
+        const lx = a.lastSeenPos.x, lz = a.lastSeenPos.z;
+        g.position.set(lx, this.ground(lx, lz) + (this.grid ? standHeight(this.grid, lx, lz, base - this.ground(a.pos.x, a.pos.z) > 0.5).y : 0), lz);
         g.scale.setScalar(1);
         const o = 0.4 * (1 - a.lastSeenFor / LK);
         for (const m of r.mats) m.opacity = o;

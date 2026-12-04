@@ -5,7 +5,11 @@ import { defineConfig } from "vite";
 // (served under /Zip-Code-Zero/) and as plain static files on a NAS.
 export default defineConfig({
   base: "./",
-  build: { target: "es2022", sourcemap: true, chunkSizeWarningLimit: 1500 },
+  build: {
+    target: "es2022", sourcemap: true, chunkSizeWarningLimit: 1500,
+    // lineup.html = character lineup for art review (milestone G)
+    rollupOptions: { input: { main: "index.html", lineup: "lineup.html" } },
+  },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   test: {

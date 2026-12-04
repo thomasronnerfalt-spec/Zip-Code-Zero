@@ -343,3 +343,12 @@ test("M8 bridges: walk up onto a raised deck; low camera angle; Brick is Assault
   await page.screenshot({ path: "test-results/screenshots/m8-low-camera.png" });
   expect(errors).toEqual([]);
 });
+
+test("G lineup page renders the new characters for review", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("./lineup.html");
+  await page.waitForFunction(() => (window as unknown as { __lineupReady?: boolean }).__lineupReady);
+  await expect(page.getByText("Brick · Assault · RK-7 Rowhouse")).toBeVisible();
+  await page.screenshot({ path: "test-results/screenshots/g-lineup.png" });
+  expect(errors).toEqual([]);
+});
