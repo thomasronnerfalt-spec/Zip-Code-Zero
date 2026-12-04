@@ -84,17 +84,27 @@ Screenshot + summary: `docs/playtest/night-report.png`, `docs/playtest/night-sum
 | median mission time | 2.7 min | 5–10 min |
 | stealth alerts vs aggressive | 6.8 vs 9.1 (74 %) | ≤ 60 % |
 
-## 5. Tuning sweeps: running when the night budget ran out
+## 5. Tuning sweeps: done (report only – tuning.ts unchanged)
 
-`scripts/dev/night-sweeps.sh` runs 5 sweeps into `playtest-report/night/` (drone damage, alien hit chance, detect rate,
-alien count, alien hp – all relative to today's values; tuning.ts is untouched). The drone-damage sweep finished;
-the rest may still be running or may have been stopped. To get the recommendation table and link the sweeps into the
-report: `npx tsx scripts/dev/sweep-advice.ts playtest-report/night`.
+5 sweeps × 5 values, fixtures × 4 seeds × 5 missions × 4 bots (560 runs per value). Raw data in `docs/playtest/sweep-*.json`,
+charts in `playtest-report/night/sweep-*.html`. "Miss score" = how far the win rates/median are outside the targets.
+
+| Parameter(s) | Now | Best tested | Win rate nov / agg / ste / tac | Median min | Miss score now → best |
+|---|---|---|---|---|---|
+| aliens.countMin, aliens.countMax | 12 / 20 | 18 / 30 (×1.5) | 100% / 96% / 99% / 100% | 2.8 | 1.49 → 1.48 |
+| aliens.drone.damage | 8 | 8 (×1) | 100% / 96% / 100% / 100% | 2.7 | 1.49 → 1.49 |
+| aliens.drone.hp, aliens.brute.hp | 60 / 180 | 132 / 396 (×2.2) | 99% / 96% / 94% / 99% | 2.7 | 1.49 → 1.40 |
+| aliens.hitChanceNear, aliens.hitChanceFar | 0.75 / 0.25 | 0.75 / 0.25 (×1) | 100% / 96% / 100% / 100% | 2.7 | 1.49 → 1.49 |
+| stealth.detectRate | 1.1 | 2.42 (×2.2) | 100% / 96% / 100% / 99% | 2.7 | 1.49 → 1.49 |
+
+**Result: no single alien parameter moves the balance**, even at ×2–3 (drone damage ×3, hit chance ×1.8, detect
+rate ×2.2, ×2 aliens, ×2.2 hp). The best (alien hp ×2.2) only lowers stealth to 94 %. The squad's combined
+auto-fire kills aliens before they matter, so the fix has to be on the squad side (see recommendations).
 
 ## Summary
 
 **Done:** audit, M10, P (sim + replays + determinism tests), bot runs + HTML report, Swedish style packs, M11 (basic).
-**Partly done:** tuning sweeps (1 of 5 confirmed finished, no recommendation table yet).
+**Not done:** spending campaign resources/recruits; gamepad/touch.
 
 ### Top 5 balance findings
 1. **Far too easy.** Every bot wins about 98–100 %, even the novice (42 % hit rate, almost never loses a soldier: 0.01 lost per run).
@@ -103,10 +113,10 @@ report: `npx tsx scripts/dev/sweep-advice.ts playtest-report/night`.
 4. **Difficulty depends on the level layout, not the mission type.** When runs fail, all five missions tend to fail on the same level seed. Example: random 1 #13 (water) puts the objective 60 m from the player with 5 aliens 46 m away, and the squad is wiped in 21 s.
 5. **Stealth is barely quieter than aggressive** (74 % of the alerts vs the ≤ 60 % target). Stealth has the most timeouts (57): on random 15 a path exists, but the stealth bot waits forever. That is a bot limitation, not a broken level.
 
-### Recommended tuning (to check with the sweeps)
-These come from findings 1–3; the sweep numbers are not in yet.
-- Make each alien last longer or hit harder: drone hp ×1.5–2 or drone damage ×2.
-- Slow down follower auto-fire: `squad.reactionSeconds` 0.8 → 1.5, or only fire when the active soldier fires.
+### Recommended tuning
+The sweeps show that alien numbers alone can't fix it (section 5), so the order is:
+- Then raise alien hp ×2 (the only lever that moved anything in the sweeps), together with drone damage ×2.
+- **First:** weaken follower auto-fire – `squad.reactionSeconds` 0.8 → 2.0 and a hit-chance penalty for followers, or only let followers fire when the active soldier fires. Sweep this next (it was not in tonight's 5).
 - Keep the objective ≥ 120 m from the player spawn, so missions get longer and fewer start in a firefight.
 - Make the novice bot weaker before trusting its numbers (aimError 0.16 → 0.3, react 0.9 → 1.5 s).
 
@@ -118,4 +128,4 @@ These come from findings 1–3; the sweep numbers are not in yet.
 In the report table: random 15 #1 (stealth bot stuck), random 1 #13 (21-second wipe), park-water #19 hold (slowest win), city-block #17 hold (closest call).
 
 ### Next step
-Finish the sweeps → change tuning.ts per the table → re-run the bots. Fix the stealth bot's endless waiting and the "no walkable area" levels.
+Sweep follower auto-fire (`squad.reactionSeconds`, follower accuracy) → change tuning.ts → re-run the bots. Fix the stealth bot's endless waiting and the "no walkable area" levels.
