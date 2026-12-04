@@ -40,6 +40,7 @@ export const PROP_SIZE: Record<PropKind, [number, number]> = {
   dumpster: [2.0, 1.3],
   busstop: [3.2, 1.4],
   fence: [2.5, 0.25],
+  hedge: [2.5, 0.8],
   crates: [1.4, 1.4],
 };
 

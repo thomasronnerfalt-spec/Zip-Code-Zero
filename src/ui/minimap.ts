@@ -25,7 +25,7 @@ const AREA_FILL: Record<string, string> = {
  * once to an offscreen canvas; each frame only the player arrow, the camera's view on the ground and the
  * objective/extraction markers are drawn on top. Aliens are deliberately not shown – scouting is the game.
  */
-export function showMinimap(root: HTMLElement, level: Level, sizePx: number): Minimap {
+export function showMinimap(root: HTMLElement, level: Level, sizePx: number, objectives: { pos: [number, number]; label: string }[] = [{ pos: level.spawns.objective, label: "BEACON" }]): Minimap {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const px = Math.round(sizePx * dpr);
   const half = level.meta.sizeM / 2;
@@ -127,7 +127,7 @@ export function showMinimap(root: HTMLElement, level: Level, sizePx: number): Mi
       g.strokeStyle = "rgba(255,255,255,0.9)";
       g.stroke();
 
-      marker(level.spawns.objective, "#ffd23f", "diamond", "BEACON");
+      for (const o of objectives) marker(o.pos, "#ffd23f", "diamond", o.label);
       marker(level.spawns.extraction, "#5fd17a", "square", "EXIT");
 
       // squad: inactive first so the active arrow is drawn on top

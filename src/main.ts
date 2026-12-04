@@ -9,6 +9,8 @@ import { AlienView } from "./render/alienView";
 import { VisionCones } from "./render/visionCones";
 import { Effects } from "./render/effects";
 import { OrderView } from "./render/orderView";
+import { MissionView } from "./render/missionView";
+import { MISSIONS, autoMission, isMissionType, type MissionType } from "./game/missions";
 import { showEndScreen } from "./ui/endScreen";
 import { FEATURED, showStartScreen, type LocationChoice, type StartScreen } from "./ui/startScreen";
 import { showFlightStatus, type FlightStatus } from "./ui/flightStatus";
@@ -56,7 +58,7 @@ type DebugInfo = {
   stats?: () => GameSession["stats"] | null;
   /** Test hook: a walkable point near (x, z) with a clear straight line of `len` m in some direction, and that direction. */
   openSpot?: (len: number) => { x: number; z: number; dx: number; dz: number } | null;
-  mission?: () => { phase: string; beaconProgress: number; extractProgress: number; time: number; paused: boolean; result: unknown; objective: P; extraction: P } | null;
+  mission?: () => { type: string; freed: number; pods: P[]; wave: number; planted: boolean; carrying: boolean; phase: string; beaconProgress: number; extractProgress: number; time: number; paused: boolean; result: unknown; objective: P; extraction: P } | null;
   /** Test hook: remove every alien (to test the mission flow on its own). */
   clearAliens?: () => void;
   /** Test hook: tactical-pause orders (same as right-click / clicking an alien while paused). */
@@ -118,12 +120,15 @@ let alienView: AlienView | null = null;
 let cones: VisionCones | null = null;
 let effects: Effects | null = null;
 let orders: OrderView | null = null;
+let missionView: MissionView | null = null;
+/** Mission picked on the start screen or in the link (?mission=): "auto" = what fits the place. */
+let missionChoice: string = (() => { const m = new URLSearchParams(location.search).get("mission"); return isMissionType(m) ? m : "auto"; })();
 let closeEnd: (() => void) | null = null;
 let paused = false;
 let endIn = -1; // seconds until the end screen shows (lets the last effects play)
 /** What is on screen now – for Retry and the share link. */
 type TerrainRelief = Pick<Relief, "stepM" | "heights" | "reliefM">;
-let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number; relief?: TerrainRelief } | null = null;
+let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number; mission: MissionType; relief?: TerrainRelief } | null = null;
 const world = new Group();
 const keys = new Set<string>();
 let firing = false;
@@ -170,6 +175,7 @@ debug.openSpot = (len) => {
   return null;
 };
 debug.mission = () => game ? {
+  type: game.mission.type, freed: game.mission.freedCount, pods: game.mission.pods.map((p) => p.pos), wave: game.mission.wave, planted: game.mission.planted, carrying: game.mission.carrying,
   phase: game.mission.phase, beaconProgress: +game.mission.beaconProgress.toFixed(3), extractProgress: +game.mission.extractProgress.toFixed(3),
   time: +game.mission.time.toFixed(2), paused, result: game.mission.result, objective: game.mission.objective, extraction: game.mission.extraction,
 } : null;
@@ -210,6 +216,8 @@ function clearSession() {
   hud?.setPaused(false);
   orders?.dispose();
   orders = null;
+  missionView?.dispose();
+  missionView = null;
   panel?.remove();
   panel = null;
   minimap?.remove();
@@ -235,6 +243,7 @@ function shareLink(): string {
     u.searchParams.set("lon", String(roundCoord(o.lon)));
     u.searchParams.set("size", String(o.sizeM));
     u.searchParams.set("seed", String(seed));
+    u.searchParams.set("mission", current.mission);
     u.searchParams.set("name", o.name.replace(/^Fixture: /, ""));
   }
   return u.toString();
@@ -314,6 +323,8 @@ function showGlobe() {
     search: (q) => searchPlaces(q, { cache }),
     play: (c) => fly(c),
     playFixture: (n) => loadFixture(n),
+    mission: missionChoice,
+    setMission: (v) => { missionChoice = v; },
   });
 }
 
@@ -438,9 +449,10 @@ function loadFixture(name: string) {
 }
 
 /** Generate + build the level (hidden, flat). Called while hovering so the hitch happens over a still view. */
-function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief?: TerrainRelief) {
+function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief?: TerrainRelief, mission?: MissionType) {
   const gen = generateLevel(data, { ...o, seed });
-  current = { data, o, seed, ...(relief ? { relief } : {}) };
+  const type: MissionType = mission ?? (isMissionType(missionChoice) ? missionChoice : autoMission(gen.level));
+  current = { data, o, seed, mission: type, ...(relief ? { relief } : {}) };
   const terrain = relief ? makeTerrain(relief, gen.level.meta.sizeM, gen.level.spawns.player) : undefined;
   if (terrain) gen.level.terrain = terrain;
   console.info("[mapgen]", gen.stats.counts, gen.stats.timingsMs);
@@ -450,7 +462,9 @@ function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief
   level = gen.level;
   view = buildLevelView(level, gen.grid, stage.renderer);
   const ground = view.ground;
-  game = new GameSession(level, gen.grid);
+  game = new GameSession(level, gen.grid, undefined, type);
+  view.showBeacon(type === "beacon");
+  missionView = new MissionView(game.mission, game.squad, ground);
   squadView = new SquadView(game.squad, gen.grid, ground);
   alienView = new AlienView(game.aliens, gen.grid, ground);
   cones = new VisionCones(gen.grid, game.aliens, ground);
@@ -458,9 +472,9 @@ function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief
   effects = new Effects();
   effects.ground = ground;
   orders = new OrderView(game.squad, game.aliens, gen.grid, ground);
-  world.add(view.group, cones.group, orders.group, squadView.group, alienView.group, effects.group);
+  world.add(view.group, missionView.group, cones.group, orders.group, squadView.group, alienView.group, effects.group);
   stage.post.clearGlow();
-  for (const o of view.glow) stage.post.glow(o);
+  for (const o of [...view.glow, ...missionView.glow]) stage.post.glow(o);
   stage.setWorld(world);
   const sp = level.spawns.player;
   stage.rig.snapTo(new Vector3(sp[0], 0, sp[1]));
@@ -483,12 +497,16 @@ function startPlaying() {
     onMenu: toStart,
     reportText: () => `Not on my street: Alien Invasion – bad map report\nPlace: ${lv.meta.name}\nlat=${lv.meta.lat} lon=${lv.meta.lon} size=${lv.meta.sizeM} seed=${lv.meta.seed}\nAt: x=${g.squad.leader.pos.x.toFixed(1)} z=${g.squad.leader.pos.z.toFixed(1)}\nURL: ${location.href}`,
   });
-  minimap = showMinimap(ui, lv, tuning.minimap.sizePx);
+  const M = g.mission;
+  minimap = showMinimap(ui, lv, tuning.minimap.sizePx, M.type === "rescue"
+    ? M.pods.map((p) => ({ pos: [p.pos.x, p.pos.z] as [number, number], label: "POD" }))
+    : [{ pos: [M.objective.x, M.objective.z], label: M.def.targetLabel }]);
   panel = showSquadPanel(ui, g.squad, (i) => {
     const m = g.squad.members[i]!;
     return `G×${g.distractions[m.id]}` + (m.id === "brick" ? ` X×${g.charges}` : "");
   });
-  hud.banner("Disable the alien beacon", "Sneak in, hold E at the beacon, then get the squad to the extraction zone");
+  const def = MISSIONS[g.mission.type];
+  hud.banner(def.name, def.briefing);
   sound.attach(g);
   sound.setScene("game");
   if (!/^Fixture/.test(lv.meta.name)) history.replaceState(null, "", shareLink());
@@ -549,7 +567,7 @@ function retry() {
   if (!current) return toStart();
   const c = current;
   teardownLevel();
-  prepareLevel(c.data, c.o, c.seed, c.relief);
+  prepareLevel(c.data, c.o, c.seed, c.relief, c.mission);
   startPlaying();
 }
 
@@ -712,6 +730,12 @@ function present(ev: GameEvent) {
       hud?.banner("Beacon disabled!", "They know you're here – get to the extraction zone");
       break;
     case "missionEnd": hud?.banner(ev.success ? "Extracted!" : "Squad lost"); break;
+    case "podOpened": effects.goo(ev.at, 10, true); hud?.banner("Neighbor freed!", game.mission.phase === "extract" ? "Bring them to the extraction zone" : "Free one more pod"); break;
+    case "spirePlanted": hud?.banner("Charges set!", `Get clear – ${Math.round(ev.fuse)} seconds`); break;
+    case "spireDestroyed": effects.explosion(ev.at, 6); hud?.banner("Spire destroyed!", "Every alien around heard that – get to the extraction zone"); break;
+    case "waveStart": hud?.banner(`Wave ${ev.wave}`, "Here they come – hold the position"); break;
+    case "deviceTaken": hud?.banner("Device secured", game.mission.detected ? "Get to the extraction zone" : "Still unseen – keep it that way for the bonus"); break;
+    case "objectiveDone": if (game.mission.type === "hold") hud?.banner("Line held!", "Get to the extraction zone"); break;
     default: break;
   }
 }
@@ -779,6 +803,7 @@ function frame(now: number) {
   alienView?.update(simTime);
   cones?.update();
   orders?.update(time, paused);
+  missionView?.update(time);
   effects?.update(simDt);
   stage.render(dt);
   }
@@ -802,7 +827,7 @@ function frame(now: number) {
 }
 function updateMissionHud(g: GameSession) {
   const M = g.mission, L = g.squad.leader;
-  view?.setMission(M.beaconProgress, M.working, M.phase !== "beacon");
+  view?.setMission(M.beaconProgress, M.working, M.phase !== "objective");
   hud?.setAlert(g.alertLevel());
   hud?.setObjective(M.objectiveText());
   const act = M.interaction(g.squad);
@@ -819,7 +844,7 @@ function updateMissionHud(g: GameSession) {
   toNdc2.set(t.x, 0, t.z).project(cam);
   const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
   const ang = Math.atan2((toNdc2.x - toNdc.x) * aspect, toNdc2.y - toNdc.y);
-  hud?.setCompass(ang, Math.hypot(t.x - L.pos.x, t.z - L.pos.z), M.phase === "beacon" ? "BEACON" : "EXTRACTION");
+  hud?.setCompass(ang, Math.hypot(t.x - L.pos.x, t.z - L.pos.z), M.targetLabel);
 }
 
 requestAnimationFrame(frame);

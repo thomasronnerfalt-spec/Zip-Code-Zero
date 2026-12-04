@@ -6,7 +6,7 @@ export type Ring = Vec2[]; // open ring (first point NOT repeated at the end)
 
 export type BuildingKind = "residential" | "commercial" | "industrial" | "school" | "church" | "other";
 export type AreaKind = "park" | "grass" | "forest" | "water" | "parking" | "plaza";
-export type PropKind = "car" | "dumpster" | "busstop" | "fence" | "crates";
+export type PropKind = "car" | "dumpster" | "busstop" | "fence" | "crates" | "hedge";
 export type RoadKind =
   | "motorway" | "primary" | "secondary" | "tertiary" | "residential" | "service"
   | "pedestrian" | "footway" | "path" | "cycleway" | "steps" | "track" | "rail" | "other";
@@ -86,9 +86,12 @@ export interface Level {
   spawns: Spawns;
   /** Ground height (optional – flat when missing). Drawn only: gameplay stays on the 2D grid. */
   terrain?: Terrain;
+  /** What kind of place this is (M10, design update §6) – missions and alien placement react to it. */
+  profile?: TerrainProfile;
 }
 
 import type { Terrain } from "./elevation";
+import type { TerrainProfile } from "./profile";
 
 // ---- Raw Overpass JSON ------------------------------------------------------
 

@@ -32,7 +32,7 @@ export function detectionRate(grid: Grid, a: Alien, s: Soldier): number {
   if (!a.alive || !s.alive) return 0;
   const def = alienDef(a.kind);
   const alerted = a.state === "alert";
-  const range = def.visionRange * (alerted ? T.alertedVisionFactor : 1);
+  const range = def.visionRange * a.visionFactor * (alerted ? T.alertedVisionFactor : 1);
   const half = def.visionHalfAngleDeg * DEG * (alerted ? T.alertedVisionFactor : 1);
   const d = dist(a.pos, s.pos);
   if (d > range) return 0;

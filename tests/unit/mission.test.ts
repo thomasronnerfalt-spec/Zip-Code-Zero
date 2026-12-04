@@ -15,7 +15,7 @@ const run = (seconds: number, f: (dt: number) => void, dt = 1 / 30) => { for (le
 function setup() {
   const grid = openGrid(100);
   const squad = new Squad(grid, [0, 0], 0, mulberry32(1));
-  const mission = new Mission({ x: 20, z: 0 }, { x: -20, z: 0 });
+  const mission = new Mission({ type: "beacon", objective: { x: 20, z: 0 }, extraction: { x: -20, z: 0 }, pods: [], waveSpawns: [] });
   const place = (x: number, z: number) => squad.members.forEach((m, i) => { m.pos.x = x + i * 0.9; m.pos.z = z; });
   return { grid, squad, mission, place };
 }

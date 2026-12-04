@@ -3,10 +3,11 @@ import { lineOfSight, raycast } from "../mapgen/pathfind";
 import { mulberry32, type Rng } from "../mapgen/rng";
 import type { Level } from "../mapgen/types";
 import { AlienDirector, type AlienEvent, type Noise } from "./alienAi";
-import { damageAlien, spawnAliens, updateAlienTimers, type Alien } from "./aliens";
+import { damageAlien, makeWaveAliens, spawnAliens, updateAlienTimers, type Alien } from "./aliens";
 import type { ShotResult } from "./combat";
 import { Mission, type MissionEvent } from "./mission";
-import { PathBudget } from "./nav";
+import { planMission, type MissionType } from "./missions";
+import { PathBudget, stepToward } from "./nav";
 import { Squad, type SoldierId, type SquadInput } from "./squad";
 import { tuning } from "./tuning";
 
@@ -56,14 +57,16 @@ export class GameSession {
   private pending: GameEvent[] = [];
   private noises: Noise[] = [];
 
-  constructor(readonly level: Level, readonly grid: Grid, seed = level.meta.seed) {
+  constructor(readonly level: Level, readonly grid: Grid, seed = level.meta.seed, missionType: MissionType = "beacon") {
     this.rng = mulberry32(seed * 7919 + 17);
     const sp = level.spawns.player, ob = level.spawns.objective;
     this.squad = new Squad(grid, sp, Math.atan2(ob[0] - sp[0], ob[1] - sp[1]), this.rng);
     this.squad.budget = this.budget;
     this.aliens = spawnAliens(level, grid, this.rng);
     this.director = new AlienDirector(grid, this.aliens, this.rng, this.budget);
-    this.mission = new Mission({ x: ob[0], z: ob[1] }, { x: level.spawns.extraction[0], z: level.spawns.extraction[1] });
+    const plan = planMission(level, missionType);
+    if (missionType === "hold") this.aliens.push(...makeWaveAliens(plan.waveSpawns, this.aliens.length));
+    this.mission = new Mission(plan);
     this.distractions = { hawk: TH.distractionsPerSoldier, brick: TH.distractionsPerSoldier, ghost: TH.distractionsPerSoldier };
   }
 
@@ -177,17 +180,52 @@ export class GameSession {
 
     this.updateVisibility();
 
-    // mission (E at the beacon / extraction)
-    for (const ev of this.mission.update(dt, this.squad, !!input.interact)) {
+    // mission (E at the objective / extraction)
+    const M = this.mission;
+    if (!M.detected && this.aliens.some((a) => a.alive && a.state === "alert")) M.detected = true;
+    if (M.type === "hold") M.waveAlive = this.aliens.filter((a) => a.wave === M.wave && a.wave > 0 && a.alive).length;
+    for (const ev of M.update(dt, this.squad, !!input.interact)) {
       events.push(ev);
-      if (ev.type === "beaconHum") this.makeNoise({ x: ev.at.x, z: ev.at.z, radius: tuning.mission.beaconHumNoiseM, kind: "beacon" }, true, events);
-      if (ev.type === "beaconDisabled") {
+      if (ev.type === "beaconHum") this.makeNoise({ x: ev.at.x, z: ev.at.z, radius: ev.radius, kind: "beacon" }, true, events);
+      if (ev.type === "beaconDisabled") this.alarm(ev.at, tuning.mission.beaconAlarmRadiusM, events);
+      if (ev.type === "spireDestroyed") {
+        const S = tuning.missions.spire;
+        this.explode(ev.at, events, S.blastRadiusM, S.blastDamage, S.blastNoiseM);
+        this.alarm(ev.at, S.alarmRadiusM, events);
+      }
+      if (ev.type === "waveStart") {
         for (const a of this.aliens) {
-          if (a.alive && dist(a.pos, ev.at) <= tuning.mission.beaconAlarmRadiusM) this.director.goAlert(a, ev.at, null, events, false);
+          if (a.wave !== ev.wave || !a.dormant) continue;
+          a.dormant = false;
+          a.alive = true;
+          this.director.goAlert(a, ev.at, null, events, false);
         }
       }
     }
+    this.moveRescued(dt);
     return events;
+  }
+
+  /** Every alien within `radius` of `at` goes on alert toward it. */
+  private alarm(at: P, radius: number, events: GameEvent[]) {
+    for (const a of this.aliens) {
+      if (a.alive && dist(a.pos, at) <= radius) this.director.goAlert(a, at, null, events, false);
+    }
+  }
+
+  /** Rescue: freed neighbors trot after the squad in a line behind the active soldier. */
+  private moveRescued(dt: number) {
+    const R = tuning.missions.rescue, L = this.squad.leader;
+    if (!L.alive) return;
+    this.mission.rescued.forEach((r, k) => {
+      const back = R.followBackM + k * 1.3;
+      const goal = { x: L.pos.x - Math.sin(L.facing) * back, z: L.pos.z - Math.cos(L.facing) * back };
+      const to = this.grid.walkableAt(goal.x, goal.z) ? goal : L.pos;
+      if (dist(r.pos, to) < 1.2) { r.moving = false; return; }
+      const st = stepToward(this.grid, r, to, R.followSpeed, dt, 0.35, 0.8, this.budget);
+      r.moving = st.moved;
+      if (st.moved) r.facing = Math.atan2(st.dirX, st.dirZ);
+    });
   }
 
   private makeNoise(n: Noise, fromSquad: boolean, events: GameEvent[] = this.pending, show = true) {
@@ -219,10 +257,9 @@ export class GameSession {
     }
   }
 
-  private explode(at: P, events: GameEvent[]) {
-    const R = TH.chargeRadiusM;
+  private explode(at: P, events: GameEvent[], R: number = TH.chargeRadiusM, damage: number = TH.chargeDamage, noiseM: number = TH.chargeNoiseM) {
     events.push({ type: "explosion", at: { ...at }, radius: R });
-    const falloff = (d: number) => TH.chargeDamage * (1 - 0.7 * Math.min(1, d / R));
+    const falloff = (d: number) => damage * (1 - 0.7 * Math.min(1, d / R));
     for (const a of this.aliens) {
       if (!a.alive) continue;
       const d = dist(a.pos, at);
@@ -238,7 +275,7 @@ export class GameSession {
       const d = dist(m.pos, at);
       if (d <= R && lineOfSight(this.grid, [at.x, at.z], [m.pos.x, m.pos.z], BLOCK_SIGHT)) this.squad.damage(i, falloff(d));
     });
-    this.makeNoise({ x: at.x, z: at.z, radius: TH.chargeNoiseM, kind: "explosion" }, true, events);
+    this.makeNoise({ x: at.x, z: at.z, radius: noiseM, kind: "explosion" }, true, events);
   }
 
   /** Fog of war: an alien is visible while a squad member has line of sight to it (or it is tagged). */

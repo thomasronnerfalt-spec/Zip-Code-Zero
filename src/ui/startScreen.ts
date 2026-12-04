@@ -1,3 +1,4 @@
+import { MISSIONS, MISSION_TYPES } from "../game/missions";
 import type { Place } from "../mapgen/net/nominatim";
 
 export interface LocationChoice { lat: number; lon: number; name: string; sizeM: number }
@@ -7,6 +8,9 @@ export interface StartScreenHandlers {
   play(c: LocationChoice): void;
   playFixture(name: string): void;
   fixtures: string[];
+  /** Mission picked in the panel: "auto" (fits the place) or a mission type. */
+  mission: string;
+  setMission(v: string): void;
 }
 
 export interface StartScreen {
@@ -48,6 +52,12 @@ export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): Star
             <option value="600">600 m</option>
           </select>
         </label>
+        <label class="size">Mission
+          <select name="mission" aria-label="Mission">
+            <option value="auto">Auto – fits the place</option>
+            ${MISSION_TYPES.map((m) => `<option value="${m}">${esc(MISSIONS[m].name)}</option>`).join("")}
+          </select>
+        </label>
       </div>
       <p class="label">Or drop in at a glowing pin – or click anywhere on the globe:</p>
       <div class="featured">
@@ -71,6 +81,9 @@ export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): Star
   const form = el.querySelector("form")!;
   const input = form.querySelector("input")!;
   const sizeM = () => Number(sizeSel.value);
+  const missionSel = el.querySelector<HTMLSelectElement>("select[name=mission]")!;
+  missionSel.value = h.mission;
+  missionSel.addEventListener("change", () => h.setMission(missionSel.value));
   let busy = false;
 
   form.addEventListener("submit", async (e) => {

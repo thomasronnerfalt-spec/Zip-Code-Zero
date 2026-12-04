@@ -48,6 +48,14 @@ export interface Alien {
   lastSeenPos: P | null;
   lastSeenFor: number;
   taggedFor: number;
+
+  // ---- M10 ----
+  /** Eyesight multiplier (drones see farther on open ground, shorter in dense city cores). */
+  visionFactor: number;
+  /** Hold the Line: which wave this alien belongs to (0 = a normal level alien). */
+  wave: number;
+  /** Wave aliens wait off-map until their wave starts (alive = false meanwhile, so nothing sees or hits them). */
+  dormant: boolean;
 }
 
 export const alienDef = (k: AlienKind) => tuning.aliens[k];
@@ -61,7 +69,8 @@ export function spawnAliens(level: Level, grid?: Grid, rng: Rng = Math.random): 
   const order = level.spawns.aliens
     .map((p, i) => ({ i, d: Math.hypot(p[0] - ob[0], p[1] - ob[1]) }))
     .sort((a, b) => a.d - b.d);
-  const bruteCount = Math.round(order.length * tuning.aliens.bruteShare);
+  const prof = level.profile ? tuning.profiles[level.profile.kind] : null;
+  const bruteCount = Math.round(order.length * (prof?.bruteShare ?? tuning.aliens.bruteShare));
   const brutes = new Set(order.slice(0, bruteCount).map((o) => o.i));
 
   return level.spawns.aliens.map(([x, z], i) => {
@@ -76,8 +85,35 @@ export function spawnAliens(level: Level, grid?: Grid, rng: Rng = Math.random): 
       home, route: kind === "drone" && grid ? makeRoute(grid, home, rng) : [home], routeIdx: 0,
       waitFor: rng() * tuning.aliens.patrolWaitSeconds, path: null, repathIn: rng(), cooldown: 0, moving: false,
       visible: false, lastSeenPos: null, lastSeenFor: 99, taggedFor: 0,
+      visionFactor: kind === "drone" ? prof?.droneVision ?? 1 : 1, wave: 0, dormant: false,
     };
   });
+}
+
+/**
+ * Hold the Line: the wave aliens, created up front (dormant) so ids and the renderer stay fixed. Every
+ * `bruteEvery`-th one is a brute. No RNG, so the other missions keep the exact same random stream.
+ */
+export function makeWaveAliens(spawns: P[], startId: number): Alien[] {
+  const H = tuning.missions.hold;
+  const out: Alien[] = [];
+  let k = 0;
+  H.waves.forEach((count, w) => {
+    for (let j = 0; j < count; j++, k++) {
+      const kind: AlienKind = (k + 1) % H.bruteEvery === 0 ? "brute" : "drone";
+      const def = alienDef(kind);
+      const s = spawns[k % spawns.length]!;
+      const home = { x: s.x + ((j % 3) - 1) * 1.5, z: s.z + (Math.floor(j / 3) - 0.5) * 1.5 };
+      out.push({
+        id: startId + out.length, kind, pos: { ...home }, facing: 0, hp: def.hp, maxHp: def.hp, radius: def.radius,
+        alive: false, deadFor: -1, hitFor: 99,
+        state: "patrol", stateFor: 0, awareness: 0, interest: null, lastKnown: null, targetId: null, lostFor: 0,
+        home, route: [home], routeIdx: 0, waitFor: 0, path: null, repathIn: j * 0.1, cooldown: 0, moving: false,
+        visible: false, lastSeenPos: null, lastSeenFor: 99, taggedFor: 0, visionFactor: 1, wave: w + 1, dormant: true,
+      });
+    }
+  });
+  return out;
 }
 
 /** A loop of reachable, walkable points around `home` (home first). */

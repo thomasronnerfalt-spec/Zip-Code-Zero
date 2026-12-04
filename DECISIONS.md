@@ -152,3 +152,26 @@ Choices made while building the demo, and why. Newest at the bottom.
 
 - **More enemies:** 12–20 aliens per level (was 8–15), set in `tuning.aliens.countMin/countMax`; cramped maps may place fewer but never under `countFloor` (8), so no level that worked before fails now. Brute share stays 30 %. Batch: all 7 fixtures ok on 5 seeds, 12–20 aliens each. Real balance tuning waits for the playtest bot (next in the queue) – the numbers are a first guess.
 - **RK-7 "Rowhouse" rifle** for Brick (fictional): automatic (hold the trigger, 0.12 s between shots), 15 damage, 30-round mag, 2.3 s reload, 34 m range, moderate spread, loud (40 m noise). Nominal ~125 damage/s – about the shotgun's, but spread over range instead of point-blank, so Brick is the mid-range suppressor and Hawk keeps the long shots. Own short synthesized shot sound (`wpn.rk7`). The Breacher shotgun stays defined but unissued (future pickups/loadouts). The charge ability is unchanged.
+
+## Milestone 10 – Mission variety + place-based gameplay (night run 2026-12-04)
+
+- **Done before P, in the order the overnight brief gives** (the queue had P first). Reason: the bot should play every mission type, so the types had to exist first.
+- **Data-driven missions** (`src/game/missions.ts`): each type has a name, briefing, compass label and its numbers in `tuning.missions`. `planMission(level, type)` places the objects deterministically, without RNG, so the beacon mission keeps the exact same random stream as before. All types use `level.spawns.objective` as their centre and the same extraction. One `Mission` state machine (`objective → extract → success/fail`) has a small branch per type. The phase "beacon" is renamed "objective"; `beaconProgress` is kept as an alias.
+  - **Rescue:** 3 pods are spread out by farthest-point picks over the alien nests, not right at the player spawn. Hold E for 2.5 s per pod; it hums at 8 m. 2 freed neighbors open the extraction; the third is optional. Freed neighbors follow the active soldier in a line. They are the only humans in the game: aliens ignore them and shots can't hit them, so they have no hp at all.
+  - **Destroy the Spire:** hold E for 3 s at the spire, then a 10 s fuse. The blast is 9 m and 110 damage, so anyone still standing there gets hurt. It is a 90 m noise and alerts every alien within 60 m, the loud finale.
+  - **Hold the Line:** step into a 10 m ring and three waves of 4, 5 and 6 aliens come (every 3rd one a brute), from the spawn points farthest from the position.
+    - Wave aliens are created up front as `dormant` (alive = false, hidden). The alien ids and renderer therefore stay fixed, and the other missions' RNG streams are untouched.
+    - A wave ends when it is beaten, or after 45 s held on the position (the clock only runs while someone is inside the ring). Then there is an 8 s break.
+  - **Steal the Tech:** hold E for 2 s at the device. Grabbing makes no hum and no alarm. The device rides above the active soldier. The stealth bonus ("Unseen ★" on the end screen) needs the whole mission without any alien going on alert.
+- **Terrain profile** (`src/mapgen/profile.ts`, stored as `level.profile`): building, green and water share, small-house share and average height give one of `water / dense / open / residential / mixed`. On the fixtures, Gamla stan, Södermalm and the city block come out dense, both suburbs residential, Paris open and park-water water.
+- **The place shapes play:**
+  - The brute share per profile is 0.4 in dense cores (close quarters) and 0.2 on open ground.
+  - Drone eyesight is ×1.2 in the open (long sightlines) and ×0.9 in dense cores. This lives on `alien.visionFactor`, and the vision cones use it.
+  - The mission picker's **"Auto"** chooses from a per-profile list, varied by seed: open → Hold/Beacon/Spire, residential → Rescue/Steal/Beacon, dense → Steal/Beacon/Spire, water → Spire/Rescue/Beacon.
+- **Hedges along residential plots** (`plantHedges`, new prop kind `hedge`, 2.5 × 0.8 m, low cover):
+  - They are planted just outside the sidewalk of residential, service and tertiary streets, only where a small house (residential, ≤ 10 m) stands within 14 m behind.
+  - There is a gate every 12.5 m so gardens stay reachable.
+  - The placement is deterministic (no RNG), runs before spawns, and spawn reachability is still checked.
+  - Counts: 542 hedges on the suburb fixture, 186 on the US suburb, none in the city cores.
+- **Start screen:** a Mission select (Auto + the five types). `?mission=` in the URL picks one, and share links now carry `mission=` so a friend gets the same mission. The minimap marks the pods, spire, position or device instead of always "BEACON".
+- **Breaking change for old links:** links without `mission=` now get the place's Auto mission instead of always the beacon. This is intended: the place shapes play.

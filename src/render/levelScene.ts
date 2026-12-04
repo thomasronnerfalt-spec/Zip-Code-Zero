@@ -46,6 +46,8 @@ export interface LevelView {
   update(t: number, dt: number): void;
   /** Beacon progress / shutdown and the extraction pulse. */
   setMission(progress: number, working: boolean, disabled: boolean): void;
+  /** The beacon model is only used by "Disable the Beacon" (other missions bring their own objects). */
+  showBeacon(on: boolean): void;
   dispose(): void;
   stats: { drawCalls: number; triangles: number };
 }
@@ -222,6 +224,10 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
       { geo: new BoxGeometry(0.1, 2.4, 0.1), color: PALETTE.slate, offset: [-1.55, 1.2, -0.65] },
     ],
     fence: [{ geo: new BoxGeometry(2.5, 1.1, 0.12), color: [PALETTE.offWhite, 0xb59474, PALETTE.sageDark], offset: [0, 0.55, 0] }],
+    hedge: [
+      { geo: new BoxGeometry(2.55, 1.0, 0.8), color: [0x6f9f5c, 0x77a961, 0x6a9757], offset: [0, 0.5, 0] },
+      { geo: new BoxGeometry(2.35, 0.3, 0.62), color: [0x86b86a, 0x7fae63], offset: [0, 1.12, 0] },
+    ],
   };
   const tmp = new Object3D(), local = new Vector3(), c = new Color();
   for (const [kind, list] of byProp) {
@@ -271,6 +277,7 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
       extraction.setActive(disabled);
       infest.setDisabled(disabled);
     },
+    showBeacon(on) { beacon.group.visible = on; },
     update(t) {
       beacon.update(t);
       extraction.update(t);

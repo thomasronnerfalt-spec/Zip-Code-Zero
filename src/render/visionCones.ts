@@ -40,7 +40,7 @@ export class VisionCones {
       if (!mesh.visible) return;
       const def = alienDef(a.kind);
       const alerted = a.state === "alert";
-      const range = def.visionRange * (alerted ? S.alertedVisionFactor : 1);
+      const range = def.visionRange * a.visionFactor * (alerted ? S.alertedVisionFactor : 1);
       const half = (def.visionHalfAngleDeg * Math.PI / 180) * (alerted ? S.alertedVisionFactor : 1);
       const pos = mesh.geometry.getAttribute("position") as BufferAttribute;
       const y = 0.16;

@@ -39,3 +39,11 @@ This file is filled in step by step during the night; the summary at the end is 
 
 ### Order for tonight
 1. Audit (this section) · 2. M10 · 3. P sim refactor + replay determinism test · 4. Bot runs + HTML report · 5. Tuning sweeps (report only) · 6. Swedish style packs · 7. M11 if time remains.
+
+## 2. M10 – mission variety + place-based gameplay: done
+
+- Five data-driven mission types: Beacon, Rescue, Destroy the Spire, Hold the Line, Steal the Tech. They can be picked on the start screen or with `?mission=`, and share links carry the mission.
+- Terrain profile per level (dense / residential / open / water / mixed). It sets the brute share, drone eyesight and the "Auto" mission.
+- Hedges are generated along villa plots, as low cover with gates.
+- Tests: 9 new unit tests (one flow per mission type, profiles, hedges + reachability) and a new e2e test (picker → each type). Batch: 7/7 fixtures ok on seeds 1–3.
+- Details: DECISIONS.md → "Milestone 10".

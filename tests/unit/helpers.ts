@@ -22,6 +22,6 @@ export function makeAlien(x: number, z: number, facing = 0, kind: AlienKind = "d
     id, kind, pos: { x, z }, facing, hp: def.hp, maxHp: def.hp, radius: def.radius, alive: true, deadFor: -1, hitFor: 99,
     state: "patrol", stateFor: 0, awareness: 0, interest: null, lastKnown: null, targetId: null, lostFor: 0,
     home: { x, z }, route: [{ x, z }], routeIdx: 0, waitFor: 999, path: null, repathIn: 0, cooldown: 0, moving: false,
-    visible: true, lastSeenPos: null, lastSeenFor: 99, taggedFor: 0,
+    visible: true, lastSeenPos: null, lastSeenFor: 99, taggedFor: 0, visionFactor: 1, wave: 0, dormant: false,
   };
 }

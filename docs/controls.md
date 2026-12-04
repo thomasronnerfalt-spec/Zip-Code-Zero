@@ -39,6 +39,16 @@ Current (milestone 8 + 9):
 
 Inactive soldiers return fire at aliens they can see – but only once the squad is in a fight (someone fired in the last 10 s, or an alien is on alert), so they never break stealth on their own.
 
+## Missions (M10)
+
+Pick one on the start screen (**Mission**: Auto picks what fits the place) or with `?mission=beacon|rescue|spire|hold|steal` in the link.
+
+- **Disable the Beacon:** see below.
+- **Rescue:** hold E at an alien pod for 2.5 s to free the neighbor inside. Two freed opens the extraction; the third is a bonus. Freed neighbors follow you, and aliens ignore them.
+- **Destroy the Spire:** hold E at the spire for 3 s to plant charges, then **get clear**. 10 s later the blast hurts anyone near it and alerts every alien around.
+- **Hold the Line:** step into the teal ring. Three waves come; a wave ends when it is beaten or after 45 s with someone in the ring.
+- **Steal the Tech:** hold E for 2 s at the device (silent), then extract. Never letting an alien go on alert earns the stealth bonus.
+
 ## Mission: Disable the Beacon
 
 1. Find the alien beacon (the compass at the top and the minimap show where). Stand next to it and **hold E for 5 s**. You can let go and continue later. While you work, it hums – aliens nearby come to look.

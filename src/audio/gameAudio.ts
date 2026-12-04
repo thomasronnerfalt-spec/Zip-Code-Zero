@@ -108,6 +108,10 @@ export class GameAudio {
         this.engine.play("sting.objective");
         this.stopLoop("beacon");
         break;
+      case "objectiveDone": if (s.mission.type !== "beacon") this.engine.play("sting.objective"); break;
+      case "podOpened": this.at("mission.beaconDown", ev.at, 0.6); break;
+      case "spireDestroyed": this.at("sq.explosion", ev.at, 1.5); this.stopLoop("beacon"); break;
+      case "waveStart": this.engine.play("sting.spotted"); break;
       case "missionEnd":
         this.engine.play(ev.success ? "sting.victory" : "sting.defeat");
         if (ev.success) this.engine.play("mission.extract");
@@ -134,7 +138,7 @@ export class GameAudio {
     if (this.profile.water) this.ensureLoop("water", "amb.water", 0.7);
     const M = s.mission;
     this.muffleIn -= dt;
-    if (M.phase === "beacon") {
+    if (M.phase === "objective" && (M.type === "beacon" || M.type === "spire")) {
       const sp = spatial(listener, yaw, M.objective, SOUNDS["alien.beaconHum"].range);
       const v = this.ensureLoop("beacon", "alien.beaconHum", 0);
       const muffled = this.muffleIn <= 0 ? this.blocked(M.objective) : undefined;

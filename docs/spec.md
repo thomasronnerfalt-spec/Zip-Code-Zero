@@ -419,6 +419,6 @@ The design update above was re-sent on 2026-12-04 with three new sections (6c ar
    - **Characters in scale with the buildings (user request 2026-12-04, overrides 6d's "~1.3× realistic scale"):** soldiers and aliens must not look oversized next to houses – a soldier ~1.8 m tall against 3.2 m storeys. Done together with the new chibi models in G (chibi proportions, real-world height; readability comes from outlines, colour and rings instead of size).
    - **Assault class gets an assault rifle:** Brick (Assault) swaps the Breacher shotgun for a fictional assault rifle (automatic, mid range); the charge ability stays. The new chibi Brick model in G already carries the rifle.
 4. **P Playtest bot** – section 6e (pure deterministic `src/sim/` with fixed timestep + command interface, headless runner, bot profiles, replays, report, balance targets, tuning sweeps). Runs nightly next to `npm run batch`.
-5. **M10 Mission variety + place-based gameplay** – sections 5 and 6.
+5. **M10 Mission variety + place-based gameplay** – sections 5 and 6. Done in the night run 2026-12-04 (before P, as the overnight brief orders).
 6. **M11 Neighboring tiles & campaign map** – section 7 (tile ids exist from M8).
 7. Later ideas (section 8, incl. sprint and destructible cover) – only when asked.

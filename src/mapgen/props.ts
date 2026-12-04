@@ -181,3 +181,46 @@ export function scatterTrees(grid: Grid, rng: Rng, treeNodes: Vec2[], treeRows: 
 const round2 = (v: number) => Math.round(v * 100) / 100 + 0;
 /** Round stored values so the level JSON is compact and the grid rebuilt from it is identical. */
 const normProp = (p: Prop): Prop => ({ kind: p.kind, pos: [round2(p.pos[0]), round2(p.pos[1])], rotY: Math.round(p.rotY * 1000) / 1000 + 0 });
+
+/**
+ * Hedges along residential plots (design update §6: villa areas get hedges/gardens as stealth routes). Planted in
+ * 2.5 m segments just outside the sidewalk of residential/service streets, but only where a small house stands
+ * behind them – with a gap every 12.5 m (gates, driveways) so gardens stay reachable. Deterministic, no RNG.
+ */
+export function plantHedges(grid: Grid, roads: Road[], buildings: { kind: string; heightM: number }[], max = 900): Prop[] {
+  const out: Prop[] = [];
+  const isHouse = (bi: number) => { const b = buildings[bi]; return !!b && b.kind === "residential" && b.heightM <= 10; };
+  for (const road of roads) {
+    if (road.bridge || !(road.kind === "residential" || road.kind === "service" || road.kind === "tertiary")) continue;
+    const len = polylineLength(road.line);
+    for (let d = 1.25, k = 0; d < len - 1.25 && out.length < max; d += 2.5, k++) {
+      const at = along(road.line, d);
+      if (!at) break;
+      const sl = dist(at.a, at.b) || 1;
+      const nx = -(at.b[1] - at.a[1]) / sl, nz = (at.b[0] - at.a[0]) / sl;
+      const rot = angleOf(at.a, at.b);
+      for (const side of [-1, 1]) {
+        if ((k + (side > 0 ? 2 : 0)) % 5 === 0) continue; // gate
+        const off = road.widthM / 2 + 1.6;
+        // a small house within 14 m behind the hedge line?
+        let house = false;
+        for (let s = off + 1; s <= off + 14; s += 1) {
+          const ix = grid.cellX(at.p[0] + nx * side * s), iz = grid.cellZ(at.p[1] + nz * side * s);
+          if (!grid.inBounds(ix, iz)) break;
+          const bi = grid.buildingId[grid.idx(ix, iz)]!;
+          if (bi >= 0) { house = isHouse(bi); break; }
+        }
+        if (!house) continue;
+        const p = normProp({ kind: "hedge", pos: [at.p[0] + nx * side * off, at.p[1] + nz * side * off], rotY: rot });
+        let bad = false;
+        grid.forEachCellInRect(p.pos, p.rotY, 2.5, 0.8, (c) => {
+          if (grid.flags[c]! & (ROAD | WATER | BRIDGE) || grid.buildingId[c] !== -1) bad = true;
+        });
+        if (bad || grid.flagsAt(p.pos[0], p.pos[1]) & BLOCK_MOVE) continue;
+        out.push(p);
+        grid.addProp(p);
+      }
+    }
+  }
+  return out;
+}

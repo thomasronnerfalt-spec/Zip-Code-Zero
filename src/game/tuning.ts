@@ -118,6 +118,23 @@ export const tuning = {
     extractHoldSeconds: 1.5, // hold E in the zone to leave without the others (all alive inside = automatic)
     bannerSeconds: 3.5, // mission start / objective banner
   },
+  // M10: mission types (design update §5). The objective sits at level.spawns.objective for all of them.
+  missions: {
+    interactM: 3.2, // stand this close to a pod / spire / device to work on it
+    rescue: { pods: 3, needed: 2, freeSeconds: 2.5, humNoiseM: 8, followSpeed: 4.6, followBackM: 3.2 },
+    spire: { plantSeconds: 3, humNoiseM: 10, fuseSeconds: 10, blastRadiusM: 9, blastDamage: 110, blastNoiseM: 90, alarmRadiusM: 60 },
+    hold: { radiusM: 10, waves: [4, 5, 6], waveSeconds: 45, breakSeconds: 8, bruteEvery: 3 },
+    steal: { grabSeconds: 2 }, // silent: no hum, no alarm – stay unseen for the stealth bonus
+  },
+  // M10: place shapes gameplay (design update §6) – alien mix and drone eyesight per terrain profile, and which
+  // missions "Auto" picks there (by seed).
+  profiles: {
+    dense: { bruteShare: 0.4, droneVision: 0.9, missions: ["steal", "beacon", "spire"] },
+    residential: { bruteShare: 0.3, droneVision: 1.0, missions: ["rescue", "steal", "beacon"] },
+    open: { bruteShare: 0.2, droneVision: 1.2, missions: ["hold", "beacon", "spire"] },
+    water: { bruteShare: 0.3, droneVision: 1.1, missions: ["spire", "rescue", "beacon"] },
+    mixed: { bruteShare: 0.3, droneVision: 1.0, missions: ["beacon", "rescue", "spire", "hold", "steal"] },
+  },
   pause: {
     orderMaxQueue: 6, // waypoints per soldier (Shift+right-click adds one)
     orderReachM: 0.8, // a waypoint counts as reached this close

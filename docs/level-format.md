@@ -22,7 +22,8 @@ type Level = {
   roads:     { id; line: Vec2[]; widthM; kind: RoadKind; bridge?: { layer /* ≥1 */; deckM /* deck height, m */ } }[];
   areas:     { id; polygon: Ring; holes?: Ring[]; kind: "park"|"grass"|"forest"|"water"|"parking"|"plaza" }[];
   trees:     Vec2[];
-  props:     { kind: "car"|"dumpster"|"busstop"|"fence"|"crates"; pos: Vec2; rotY }[];
+  props:     { kind: "car"|"dumpster"|"busstop"|"fence"|"crates"|"hedge"; pos: Vec2; rotY }[];
+  profile?:  { kind: "dense"|"residential"|"open"|"water"|"mixed"; buildingShare; greenShare; waterShare; houseShare; avgHeightM }; // M10
   spawns:    { player: Vec2; aliens: Vec2[]; objective: Vec2; extraction: Vec2 };
   terrain?:  { stepM /* 10 */; heights: number[] /* row by row along z from (−size/2, −size/2), m, relative to the player spawn */ };
 };
@@ -66,7 +67,7 @@ over roads/rail, 1.8 m over water, 1.2 m otherwise, with ramps at unclipped ends
 - Polygons are clipped to the square and simplified with Douglas–Peucker (0.5 m).
 - Rivers/canals/streams given only as lines become chains of water quads.
 - Props are scattered deterministically from `seed` + location: parked cars along roads, rows in parking lots,
-  dumpsters/crates, bus stops from OSM nodes, fence segments from `barrier=fence|wall|hedge`.
+  dumpsters/crates, bus stops from OSM nodes, fence segments from `barrier=fence|wall|hedge`, and (M10) generated `hedge` segments along residential streets in front of small houses, with a gate every 12.5 m.
 - Trees: OSM tree nodes, tree rows, and scatter in forests/parks/grass.
 - Spawns are placed on the largest connected walkable region: player on a road 12–45 m from an edge, objective on
   open ground near the centre, extraction near the opposite edge (far by walking distance), 12–20 aliens (at least 8 on cramped maps; `tuning.aliens`) ≥ 45 m from

@@ -4,7 +4,8 @@ import { bufferSegments, clipPolyline, clipRingToSquare, openRing, pointInRing, 
 import { BRIDGE, Grid, ROAD, WATER } from "./grid";
 import { indexOsm, isClosed, relationRings, type OsmIndex } from "./osm";
 import { makeProjection } from "./project";
-import { scatterProps, scatterTrees } from "./props";
+import { computeProfile } from "./profile";
+import { plantHedges, scatterProps, scatterTrees } from "./props";
 import { rngFor } from "./rng";
 import { placeSpawns } from "./spawns";
 import type { Area, AreaKind, Building, Level, OverpassResponse, Ring, Road, Tags, Vec2 } from "./types";
@@ -158,6 +159,7 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
   const rng = rngFor("level", opts.lat.toFixed(5), opts.lon.toFixed(5), sizeM, seed);
   const trees = scatterTrees(grid, rng, treeNodes, treeRows, areas);
   const props = scatterProps(grid, rng, roads, areas, busStops, barriers);
+  props.push(...plantHedges(grid, roads, buildings));
   grid.addBorder();
   mark("scatter", t);
 
@@ -174,6 +176,7 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
       tileId: tileAt(opts.lat, opts.lon).id,
     },
     buildings, roads, areas, trees, props, spawns,
+    profile: computeProfile(grid, buildings, areas),
   };
   timings.total = Math.round((now() - t0) * 10) / 10;
   const counts = {

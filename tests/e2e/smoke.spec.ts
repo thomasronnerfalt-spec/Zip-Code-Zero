@@ -174,7 +174,7 @@ test("M5 stealth: cones + detection, takedown from behind, distraction, alert st
 test("M6 mission: objective HUD, tactical pause + orders, beacon, extraction, end screen, retry", async ({ page }) => {
   const errors = collectErrors(page);
   page.on("dialog", (d) => d.dismiss()); // clipboard fallback prompt in headless
-  await page.goto("./");
+  await page.goto("./?mission=beacon");
   await page.getByText("Dev menu").click();
   await page.locator(`[data-fixture="city-block"]`).click();
   await page.waitForFunction(() => window.__zcz?.state === "playing", null, { timeout: 30_000 });
@@ -237,7 +237,8 @@ test("M6 mission: objective HUD, tactical pause + orders, beacon, extraction, en
   await page.waitForFunction(() => window.__zcz.state === "playing", null, { timeout: 30_000 });
   await expect(page.locator(".endscreen")).toHaveCount(0);
   const again = (await page.evaluate(() => window.__zcz.mission!()))!;
-  expect(again.phase).toBe("beacon");
+  expect(again.phase).toBe("objective");
+  expect(again.type).toBe("beacon");
   expect((await page.evaluate(() => window.__zcz.aliens!()))!.alive).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
@@ -352,5 +353,31 @@ test("G lineup page renders the new characters for review", async ({ page }) => 
   await page.waitForFunction(() => (window as unknown as { __lineupReady?: boolean }).__lineupReady);
   await expect(page.getByText("Brick · Assault · RK-7 Rowhouse")).toBeVisible();
   await page.screenshot({ path: "test-results/screenshots/g-lineup.png" });
+  expect(errors).toEqual([]);
+});
+
+test("M10 missions: the picker starts each mission type with its own objects and objective", async ({ page }) => {
+  const errors = collectErrors(page);
+  const seen: Record<string, string> = {};
+  for (const type of ["rescue", "spire", "hold", "steal"]) {
+    await page.goto("./");
+    await page.locator("select[name=mission]").selectOption(type);
+    await page.getByText("Dev menu").click();
+    await page.locator(`[data-fixture="suburb"]`).click();
+    await page.waitForFunction(() => window.__zcz?.state === "playing", null, { timeout: 30_000 });
+    const m = (await page.evaluate(() => window.__zcz.mission!()))!;
+    expect(m.type).toBe(type);
+    seen[type] = (await page.locator(".hud-objective").textContent()) ?? "";
+    if (type === "rescue") expect(m.pods.length).toBe(3);
+    const at = type === "rescue" ? m.pods[0]! : m.objective;
+    await page.evaluate((p) => { window.__zcz.teleport?.(p.x - 7, p.z + 3); window.__zcz.setCameraDistance?.(28); }, at);
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `test-results/screenshots/m10-${type}.png` });
+    expect(await page.evaluate(() => window.__zcz.shareLink!())).toContain(`mission=${type}`);
+  }
+  expect(seen.rescue).toMatch(/Free the trapped neighbors/);
+  expect(seen.spire).toMatch(/spire/i);
+  expect(seen.hold).toMatch(/Reach the marked position/);
+  expect(seen.steal).toMatch(/device/);
   expect(errors).toEqual([]);
 });
