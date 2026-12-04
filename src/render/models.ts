@@ -41,6 +41,7 @@ function shadowed<T extends Group>(g: T): T {
 export type SoldierLook = "hawk" | "brick" | "ghost";
 
 /**
+ * Old chunky placeholder soldier – replaced in play by chibi.ts (milestone G); kept for the lineup comparison.
  * Chunky placeholder soldier: body, head, helmet, backpack, gun. Faces +Z. Each squad role gets its own silhouette:
  * Hawk = slim with a long scoped rifle, Brick = wide with a stubby shotgun and big pack, Ghost = hooded with a pistol.
  * userData.gun is the gun mesh (for reload/recoil animation).
@@ -91,69 +92,6 @@ export function makeSoldier(teamColor: ColorRepresentation, look: SoldierLook = 
   }
   g.add(gun);
   g.userData.gun = gun;
-  return outlined(shadowed(g));
-}
-
-/** Placeholder alien drone: green blob with one big eye. Faces +Z. */
-export function makeAlienDrone(): Group {
-  const g = new Group();
-  const body = new Mesh(new SphereGeometry(0.65, 14, 10), toon(0x8be04e));
-  body.scale.set(1, 0.85, 1);
-  body.position.y = 1.1;
-  const eye = new Mesh(new SphereGeometry(0.28, 12, 8), toon(0xffffff));
-  eye.position.set(0, 1.2, 0.52);
-  const pupil = new Mesh(new SphereGeometry(0.13, 10, 6), toon(0x111111));
-  pupil.position.set(0, 1.2, 0.76);
-  const foot = new Mesh(new ConeGeometry(0.45, 0.6, 10), toon(0x5fae2e));
-  foot.position.y = 0.3;
-  foot.rotation.x = Math.PI;
-  const antL = new Mesh(new CylinderGeometry(0.04, 0.04, 0.5, 5), toon(0x5fae2e));
-  antL.position.set(-0.25, 1.75, 0);
-  antL.rotation.z = 0.4;
-  const antR = antL.clone();
-  antR.position.x = 0.25;
-  antR.rotation.z = -0.4;
-  g.add(body, eye, pupil, foot, antL, antR);
-  return outlined(shadowed(g));
-}
-
-/** Placeholder alien brute: hulking purple body, small head with glowing eyes, long arms, spiky back. Faces +Z. */
-export function makeAlienBrute(): Group {
-  const g = new Group();
-  const body = new Mesh(new SphereGeometry(1.0, 14, 10), toon(0x8a4fd1));
-  body.scale.set(1.1, 1.05, 0.9);
-  body.position.y = 1.45;
-  const belly = new Mesh(new SphereGeometry(0.75, 12, 8), toon(0xc59cf0));
-  belly.scale.set(1, 0.9, 0.6);
-  belly.position.set(0, 1.25, 0.45);
-  const head = new Mesh(new SphereGeometry(0.42, 12, 8), toon(0x6b37ad));
-  head.position.set(0, 2.45, 0.35);
-  const eyeL = new Mesh(new SphereGeometry(0.1, 8, 6), toon(0xff5a3c, { emissive: 0xff3a1c, emissiveIntensity: 0.9 }));
-  eyeL.position.set(-0.16, 2.52, 0.72);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = 0.16;
-  const armGeo = new CylinderGeometry(0.22, 0.32, 1.5, 8);
-  const armL = new Mesh(armGeo, toon(0x6b37ad));
-  armL.position.set(-1.05, 1.05, 0.25);
-  armL.rotation.z = 0.25;
-  const armR = new Mesh(armGeo, toon(0x6b37ad));
-  armR.position.set(1.05, 1.05, 0.25);
-  armR.rotation.z = -0.25;
-  const fistL = new Mesh(new SphereGeometry(0.36, 10, 8), toon(0x4f2685));
-  fistL.position.set(-1.2, 0.3, 0.3);
-  const fistR = fistL.clone();
-  fistR.position.x = 1.2;
-  const legL = new Mesh(new CylinderGeometry(0.3, 0.36, 0.7, 8), toon(0x4f2685));
-  legL.position.set(-0.45, 0.35, 0);
-  const legR = legL.clone();
-  legR.position.x = 0.45;
-  g.add(body, belly, head, eyeL, eyeR, armL, armR, fistL, fistR, legL, legR);
-  for (let k = 0; k < 3; k++) {
-    const spike = new Mesh(new ConeGeometry(0.18, 0.6, 6), toon(0x9bff6a));
-    spike.position.set(0, 2.0 - k * 0.45, -0.75 + k * 0.05);
-    spike.rotation.x = -0.9;
-    g.add(spike);
-  }
   return outlined(shadowed(g));
 }
 

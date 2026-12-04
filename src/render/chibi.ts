@@ -2,7 +2,7 @@
 // but a soldier is ~1.8 m tall and ~0.6 m wide, so a storey (3.2 m) is almost two soldiers high and a door is
 // taller than them. The squad is a neighbourhood resistance: hoodies, work gear and bike helmets in muted colours,
 // with team accents in safety orange and teal. Aliens use the alien palette only (purple, acid, magenta).
-// Not wired into gameplay yet – shown on lineup.html for review first. Same contract as models.ts:
+// Used by SquadView / AlienView; also shown on lineup.html. Same contract as the old models.ts placeholders:
 // faces +Z, origin at the feet, userData.gun = the gun (recoil / reload animation).
 import {
   BoxGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DataTexture, Group,

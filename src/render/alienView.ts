@@ -2,7 +2,7 @@ import { CanvasTexture, Group, Mesh, Sprite, SpriteMaterial, type Material, type
 import type { Alien } from "../game/aliens";
 import { tuning } from "../game/tuning";
 import { standHeight, type Grid } from "../mapgen/grid";
-import { makeAlienBrute, makeAlienDrone } from "./models";
+import { makeChibiBrute, makeChibiDrone } from "./chibi";
 import { Stand } from "./stand";
 
 function iconTexture(ch: string, color: string) {
@@ -57,7 +57,7 @@ export class AlienView {
     this.stand = new Stand(grid, ground);
     this.grid = grid;
     this.rigs = aliens.map((a) => {
-      const model = a.kind === "brute" ? makeAlienBrute() : makeAlienDrone();
+      const model = a.kind === "brute" ? makeChibiBrute() : makeChibiDrone();
       model.position.set(a.pos.x, 0, a.pos.z);
       model.visible = false;
       const mats: MeshToonMaterial[] = [];
@@ -65,12 +65,12 @@ export class AlienView {
       model.traverse((o) => {
         const m = o as Mesh;
         if (!m.isMesh) return;
-        if (m.name === "outline") { outlines.push(m); return; }
+        if (m.name === "outline" || m.name === "blob-shadow") { outlines.push(m); return; } // hidden together (ghosts, dissolving)
         // Every mesh gets its own material so the flash/ghost/tag effects stay per alien.
         m.material = (m.material as MeshToonMaterial).clone();
         mats.push(m.material as MeshToonMaterial);
       });
-      const head = a.kind === "brute" ? 3.4 : 2.5;
+      const head = a.kind === "brute" ? 3.0 : 1.9;
       const icon = new Sprite(new SpriteMaterial({ map: this.texQ, depthTest: false }));
       icon.scale.setScalar(0.9);
       icon.renderOrder = 10;

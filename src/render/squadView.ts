@@ -1,7 +1,7 @@
 import { Group, Mesh, MeshBasicMaterial, MeshToonMaterial, RingGeometry, type Object3D } from "three";
 import type { Squad } from "../game/squad";
 import type { Grid } from "../mapgen/grid";
-import { makeSoldier } from "./models";
+import { makeChibiSoldier } from "./chibi";
 import { Stand } from "./stand";
 
 const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt);
@@ -19,14 +19,14 @@ export class SquadView {
   constructor(private readonly squad: Squad, grid: Grid | null = null, ground: (x: number, z: number) => number = () => 0) {
     this.stand = new Stand(grid, ground);
     this.models = squad.members.map((m) => {
-      const g = makeSoldier(m.color, m.id);
+      const g = makeChibiSoldier(m.id, m.color);
       g.position.set(m.pos.x, 0, m.pos.z);
       g.rotation.y = m.facing;
       this.group.add(g);
       return g;
     });
     this.rings = squad.members.map((m) => {
-      const ring = new Mesh(new RingGeometry(0.75, 0.95, 32), new MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.9, depthWrite: false }));
+      const ring = new Mesh(new RingGeometry(0.5, 0.64, 32), new MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.9, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.2;
       this.group.add(ring);
@@ -53,7 +53,8 @@ export class SquadView {
       if (!m.alive) {
         // Downed: lie on the side, greyed out, red cross ring.
         g.rotation.set(0, m.facing, Math.PI / 2);
-        g.position.y = base + 0.45;
+        g.position.y = base + 0.28;
+        g.getObjectByName("blob-shadow")!.visible = false;
         ringMat.color.setHex(0xd64545);
         ringMat.opacity = 0.7;
         ring.scale.setScalar(1.2);

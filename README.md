@@ -4,7 +4,7 @@ A cartoony top-down squad stealth/action game that runs in the browser. Type in 
 
 Live demo: https://thomasronnerfalt-spec.github.io/Zip-Code-Zero/
 
-Status: milestones 1–9 are done (setup, map generation, level rendering, squad, aliens & stealth, mission loop + tactical pause, globe start screen + zoom-in dive with shareable links, batch testing + bridges + tile ids, polish + adaptive audio), plus mouse look and a minimap. The graphics milestone G is done too (palette, detailed buildings and roofs, painted streets, terrain height, post-processing, alien growths and pods); its new chibi characters are on `lineup.html` for review before they replace the placeholders in play. Next in the queue: more enemies + Assault rifle, then the playtest bot – see "Development queue" at the end of `docs/spec.md`.
+Status: milestones 1–9 are done (setup, map generation, level rendering, squad, aliens & stealth, mission loop + tactical pause, globe start screen + zoom-in dive with shareable links, batch testing + bridges + tile ids, polish + adaptive audio), plus mouse look and a minimap. The graphics milestone G is done too (palette, detailed buildings and roofs, painted streets, terrain height, post-processing, alien growths and pods); with new chibi characters at real scale (compare them on `lineup.html`). Next in the queue: more enemies + Assault rifle, then the playtest bot – see "Development queue" at the end of `docs/spec.md`.
 
 The full spec (original brief + design update) is in [`docs/spec.md`](docs/spec.md).
 

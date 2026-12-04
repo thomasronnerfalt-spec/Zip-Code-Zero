@@ -41,7 +41,7 @@ export const tuning = {
     moveSpreadFactor: 1.4, // walking widens it
     coverBlockChance: 0.5, // a shot passing low cover close to its target is stopped this often
     coverNearTargetM: 2.0,
-    muzzleHeight: 1.1,
+    muzzleHeight: 1.0, // chibi soldiers (1.8 m) hold the gun at ~0.95 m
   },
   aliens: {
     dissolveSeconds: 0.9,
