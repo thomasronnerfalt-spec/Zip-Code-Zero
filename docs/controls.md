@@ -11,7 +11,7 @@
 
 ## In the level
 
-Current (milestone 9):
+Current (milestone 8 + 9):
 
 | Input | Action |
 |---|---|
@@ -28,7 +28,7 @@ Current (milestone 9):
 | V | Toggle alien vision cones |
 | Tab / Shift+Tab, 1 2 3 | Switch active soldier (Hawk, Brick, Ghost). Downed soldiers are skipped. Clicking a squad card works too. |
 | H | Toggle the others between **follow** (formation behind the leader) and **hold** (stay where they are). If soldiers are parked by orders, H first calls them back. |
-| Right- or middle-drag | Look around: drag sideways to turn the camera, up/down to tilt |
+| Right- or middle-drag | Look around: drag sideways to turn the camera, up/down to tilt. Tilt all the way down (14° above the horizon) to look far ahead – the view then shifts forward so your soldier sits low on screen. |
 | Q / E | Snap the camera to the next 90° step |
 | Mouse wheel | Zoom |
 | Esc / Menu | Fly back up to the globe |

@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Group, Line, LineBasicMaterial, Mesh, 
 import type { Alien } from "../game/aliens";
 import type { Squad } from "../game/squad";
 import { tuning } from "../game/tuning";
+import { standHeight, type Grid } from "../mapgen/grid";
 
 const Y = 0.22;
 
@@ -17,7 +18,10 @@ export class OrderView {
   private readonly ringGeo = new RingGeometry(0.35, 0.55, 24);
   private readonly targetGeo = new RingGeometry(1.25, 1.45, 32);
 
-  constructor(private readonly squad: Squad, private readonly aliens: Alien[]) {
+  /** Order markers sit on a bridge deck where there is one. */
+  private up(p: { x: number; z: number }) { return this.grid ? standHeight(this.grid, p.x, p.z, true).y : 0; }
+
+  constructor(private readonly squad: Squad, private readonly aliens: Alien[], private readonly grid: Grid | null = null) {
     const max = tuning.pause.orderMaxQueue;
     for (const m of squad.members) {
       const geo = new BufferGeometry();
@@ -51,8 +55,8 @@ export class OrderView {
       line.visible = n > 0;
       if (n) {
         const pos = line.geometry.getAttribute("position") as BufferAttribute;
-        pos.setXYZ(0, m.pos.x, Y, m.pos.z);
-        m.orders.forEach((o, k) => pos.setXYZ(k + 1, o.x, Y, o.z));
+        pos.setXYZ(0, m.pos.x, Y + this.up(m.pos), m.pos.z);
+        m.orders.forEach((o, k) => pos.setXYZ(k + 1, o.x, Y + this.up(o), o.z));
         pos.needsUpdate = true;
         line.geometry.setDrawRange(0, n + 1);
         (line.material as LineBasicMaterial).opacity = op;
@@ -61,7 +65,7 @@ export class OrderView {
         r.visible = k < n;
         if (!r.visible) return;
         const o = m.orders[k]!;
-        r.position.set(o.x, Y, o.z);
+        r.position.set(o.x, Y + this.up(o), o.z);
         r.scale.setScalar(k === n - 1 ? 1.3 : 1);
         (r.material as MeshBasicMaterial).opacity = op;
       });

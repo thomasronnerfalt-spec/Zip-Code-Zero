@@ -1,4 +1,4 @@
-import { BLOCK_MOVE, ROAD, bfsDistance, clearanceMap, components, type Grid } from "./grid";
+import { BLOCK_MOVE, BRIDGE, ROAD, bfsDistance, clearanceMap, components, type Grid } from "./grid";
 import type { Rng } from "./rng";
 import type { Spawns, Vec2 } from "./types";
 
@@ -14,6 +14,7 @@ export function placeSpawns(g: Grid, rng: Rng): Spawns {
   if (largest < 0 || sizes[largest]! < 400) throw new SpawnError("no large walkable area");
   const clear = clearanceMap(g);
   const inMain = (i: number) => labels[i] === largest;
+  const onGround = (i: number) => inMain(i) && !(g.flags[i]! & BRIDGE); // player, beacon, exit: not on a bridge deck
   const pos = (i: number): Vec2 => g.center(i % n, (i / n) | 0);
   const edgeDist = (i: number, edge: number) => {
     const ix = i % n, iz = (i / n) | 0;
@@ -29,7 +30,7 @@ export function placeSpawns(g: Grid, rng: Rng): Spawns {
       const edge = (firstEdge + e) % 4;
       const cands: number[] = [];
       for (let i = 0; i < n * n; i++) {
-        if (!inMain(i) || clear[i]! < 2) continue;
+        if (!onGround(i) || clear[i]! < 2) continue;
         if (needRoad && !(g.flags[i]! & ROAD)) continue;
         const d = edgeDist(i, edge);
         if (d >= 12 && d <= 45) cands.push(i);
@@ -55,7 +56,7 @@ export function placeSpawns(g: Grid, rng: Rng): Spawns {
   let objective = -1;
   for (const minClear of [4, 3, 2, 1]) {
     const cands: number[] = [];
-    for (let i = 0; i < n * n; i++) if (inMain(i) && clear[i]! >= minClear && fromPlayer[i]! > 40) cands.push(i);
+    for (let i = 0; i < n * n; i++) if (onGround(i) && clear[i]! >= minClear && fromPlayer[i]! > 40) cands.push(i);
     if (!cands.length) continue;
     const c = (i: number) => Math.hypot((i % n) - half, ((i / n) | 0) - half);
     cands.sort((a, b) => c(a) - c(b) || a - b);
@@ -70,7 +71,7 @@ export function placeSpawns(g: Grid, rng: Rng): Spawns {
   for (const band of [45, 90, Infinity]) {
     const cands: number[] = [];
     for (let i = 0; i < n * n; i++) {
-      if (!inMain(i) || clear[i]! < 2 || edgeDist(i, opposite) > band) continue;
+      if (!onGround(i) || clear[i]! < 2 || edgeDist(i, opposite) > band) continue;
       cands.push(i);
     }
     if (!cands.length) continue;

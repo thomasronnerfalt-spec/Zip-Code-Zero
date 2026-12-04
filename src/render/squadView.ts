@@ -1,6 +1,8 @@
 import { Group, Mesh, MeshBasicMaterial, MeshToonMaterial, RingGeometry, type Object3D } from "three";
 import type { Squad } from "../game/squad";
+import type { Grid } from "../mapgen/grid";
 import { makeSoldier } from "./models";
+import { Stand } from "./stand";
 
 const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 
@@ -12,7 +14,10 @@ export class SquadView {
   private readonly bob: number[];
   private readonly recoil: number[];
 
-  constructor(private readonly squad: Squad) {
+  readonly stand: Stand;
+
+  constructor(private readonly squad: Squad, grid: Grid | null = null) {
+    this.stand = new Stand(grid);
     this.models = squad.members.map((m) => {
       const g = makeSoldier(m.color, m.id);
       g.position.set(m.pos.x, 0, m.pos.z);
@@ -41,12 +46,14 @@ export class SquadView {
       g.position.z = m.pos.z;
       ring.position.x = m.pos.x;
       ring.position.z = m.pos.z;
+      const base = this.stand.y(m, m.pos.x, m.pos.z, dt);
+      ring.position.y = base + 0.2;
       const active = i === this.squad.active;
       const ringMat = ring.material as MeshBasicMaterial;
       if (!m.alive) {
         // Downed: lie on the side, greyed out, red cross ring.
         g.rotation.set(0, m.facing, Math.PI / 2);
-        g.position.y = 0.45;
+        g.position.y = base + 0.45;
         ringMat.color.setHex(0xd64545);
         ringMat.opacity = 0.7;
         ring.scale.setScalar(1.2);
@@ -55,7 +62,7 @@ export class SquadView {
       }
       g.rotation.y = m.facing;
       this.bob[i] = m.moving ? this.bob[i]! + dt * (m.crouched ? 7 : 12) : 0;
-      g.position.y = m.moving ? Math.abs(Math.sin(this.bob[i]!)) * (m.crouched ? 0.03 : 0.07) : 0;
+      g.position.y = base + (m.moving ? Math.abs(Math.sin(this.bob[i]!)) * (m.crouched ? 0.03 : 0.07) : 0);
       const sy = m.crouched ? 0.72 : 1;
       g.scale.y += (sy - g.scale.y) * damp(12, dt);
       // Gun: recoil kick, tilted down while reloading.

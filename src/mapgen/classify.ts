@@ -1,4 +1,4 @@
-import type { AreaKind, BuildingKind, RoadKind, Tags } from "./types";
+import type { AreaKind, BuildingKind, BuildingStyle, RoadKind, Tags } from "./types";
 
 /** Parse OSM length values like "12", "12 m", "12.5m", "40'", "12;15" → meters. */
 export function parseLength(v: string | undefined): number | undefined {
@@ -32,6 +32,23 @@ export function buildingKind(tags: Tags): BuildingKind {
   if (a === "place_of_worship") return "church";
   if (tags.shop || tags.office || a === "restaurant" || a === "cafe" || a === "bank") return "commercial";
   return "other";
+}
+
+/** The style-related tags we keep (section 8 of the spec: regional style packs later). */
+export function buildingStyle(tags: Tags): BuildingStyle | undefined {
+  const s: BuildingStyle = {};
+  const str = (k: string) => { const v = tags[k]?.trim(); return v ? v.slice(0, 40) : undefined; };
+  const num = (k: string) => { const v = parseLength(tags[k]); return v !== undefined && v >= 0 && v < 200 ? v : undefined; };
+  const set = <K extends keyof BuildingStyle>(k: K, v: BuildingStyle[K] | undefined) => { if (v !== undefined) s[k] = v; };
+  set("roofShape", str("roof:shape"));
+  set("roofColour", str("roof:colour"));
+  set("roofMaterial", str("roof:material"));
+  set("colour", str("building:colour"));
+  set("material", str("building:material"));
+  set("levels", num("building:levels"));
+  set("roofLevels", num("roof:levels"));
+  if (tags.building && tags.building !== "yes") set("type", str("building"));
+  return Object.keys(s).length ? s : undefined;
 }
 
 export const HEIGHT_PER_LEVEL = 3.2;
@@ -70,6 +87,14 @@ const ROAD_TYPES: Record<string, { kind: RoadKind; width: number }> = {
   cycleway: { kind: "cycleway", width: 2 }, steps: { kind: "steps", width: 2 }, track: { kind: "track", width: 3 },
   corridor: { kind: "footway", width: 2 },
 };
+
+/** OSM bridge=* → layer (≥1), or 0 for no bridge. */
+export function bridgeLayer(tags: Tags): number {
+  const b = tags.bridge;
+  if (!b || b === "no") return 0;
+  const l = parseInt(tags.layer ?? "1", 10);
+  return Number.isFinite(l) && l > 1 ? Math.min(l, 4) : 1;
+}
 
 export function roadInfo(tags: Tags): { kind: RoadKind; widthM: number } | null {
   if (tags.tunnel && tags.tunnel !== "no") return null;

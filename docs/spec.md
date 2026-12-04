@@ -272,6 +272,92 @@ Sound carries the mood: familiar streets that are eerily empty. Build an **audio
 
 Planning: build the audio system and placeholders as part of **M9 Polish** (alien warning sounds can go in during M5 if cheap). Globe intro sounds go with **M7**.
 
+## 6c. Art direction – "Islanders-inspired, our own"
+
+Do this as a dedicated **graphics milestone** (before M7, so the globe dive lands in the final look). Goal: the calm, clean, toy-like beauty of *Islanders* – applied to real cities – without copying it.
+
+**Take from Islanders (principles, not assets):**
+- Minimal geometry with strong, clean silhouettes; no textures – color and light do the work.
+- Soft pastel, low-saturation palette with a few warm accents; harmonious, never random.
+- One soft sun with long gentle shadows, strong soft ambient occlusion, subtle gradient sky/background.
+- Toy-like miniature feel; calm, uncluttered composition; lots of breathing room.
+- Flat water with a subtle color gradient and soft shoreline.
+- Minimal, unobtrusive UI.
+
+**Make it ours (must differ):**
+- **Own palette:** our base is a Nordic-urban pastel set (slate blues, sage greens, warm sand, terracotta, off-white facades, copper-green roofs) plus a **toxic alien accent** (acid green / magenta glow) that Islanders never has. Define it in `src/render/palette.ts`.
+- **Real-city buildings:** shapes come from OSM, with our own details – roof shapes from `roof:shape` (fallback: gabled for small houses, flat for large/apartment), roof overhangs, plinth/base trim, procedural window rows per floor, doors facing the street, occasional chimneys/AC units/balconies. Slightly beveled edges.
+- **Alien layer as visual contrast:** organic growths on buildings, glowing pods, beacon light pillars – the calm pastel city being "infected" is our signature image.
+- **Own UI, typography, logo and icons.** Do not reproduce Islanders' UI, fonts, models or any asset.
+- Gameplay readability first: characters and aliens must pop against the soft city (see 6d).
+
+**Technical:**
+- Lighting/post: soft shadows, SSAO/GTAO, warm key light + cool hemisphere fill, subtle bloom (alien glow only), light distance fog, gentle color grading. Use the `postprocessing` library.
+- Streets: curbs and sidewalks, faint lane markings, street lamps, hedges along residential plots, 3–4 stylized tree variants (round/cone, Islanders-like simplicity but our shapes).
+- Optional tilt-shift depth of field (settings toggle) for the miniature look.
+- Keep 60 fps: merged geometry, instancing, LOD for distant detail.
+- Deliver before/after Playwright screenshots of every fixture.
+
+## 6d. Characters & aliens look – "Tiny Troopers-inspired, our own"
+
+Base the character style on *Tiny Troopers* (principles, not assets): chibi soldiers that read perfectly from a high top-down camera, cute but punchy, a little humorous. Blend it with the calm Islanders-style city (6c) so everything looks like one toy diorama.
+
+**Take from Tiny Troopers (principles):**
+- **Chibi proportions:** head ~1/3 of total height, short compact body, big hands, chunky boots, oversized weapons. Characters ~1.3× realistic scale so they read at gameplay zoom.
+- Big expressive helmet/headgear silhouettes; simple dot eyes or visors, no detailed faces.
+- Snappy, bouncy animation: quick waddle-run, little hop when switching characters, exaggerated recoil, comic "pop" reactions. Done procedurally in code (squash/stretch, bob, lean) – no skeletal animation needed for the demo.
+- Toy-soldier humor: small speech bubble icons ("!", "?", "zZz"), victory pose at extraction.
+
+**Make it ours (must differ):**
+- **Not an army:** our squad is a **neighborhood resistance team** in the present day – urban gear (hoodies, padded vests, cargo pants, sneakers/boots, bike/ski helmets with taped-on visors, improvised tech). No military camo, ranks, insignia or WWII/army styling.
+- **Our palette:** squad wears soft city-palette base colors (6c) plus one strong **team accent** – safety orange with teal details – so they pop against the pastel city without clashing. Each member has a personal secondary color.
+- **Shading matches the buildings:** same soft toon/flat shading, same sun and AO as the city; a subtle rim light/outline keeps them visible behind cover. No textures beyond flat colors and small decals.
+- Own designs, faces, helmets, weapons, UI, icons and logo – do not reproduce Tiny Troopers' characters, uniforms, models or interface.
+
+**Squad silhouettes:**
+- **Hawk (sniper):** tall for a chibi, hood + long scarf, oversized long rifle with a big round scope, one-eye visor.
+- **Brick (heavy):** extra wide, big hiking backpack stuffed with charges, hockey/bike helmet, huge shotgun.
+- **Ghost (infiltrator):** smallest, sleek dark hoodie, glowing teal visor strip, tiny silenced pistol, crouches lower than others.
+
+**Aliens – same chibi toy logic, opposite feel:**
+- Same proportions and soft shading so they belong in the diorama, but organic and slightly unsettling: bulbous, glossy, asymmetric, in the alien accent colors (acid green / magenta / purple), glowing weak spots.
+- **Drone:** knee-high hopping/floating blob, one huge eye, wobbling antennae, tiny legs. **Brute:** twice squad height, wide armored shell, small head, glowing back sacs, stomps.
+- State readable by glow color: calm = dim, suspicious = yellow, alert = bright magenta/red; "?" / "!" bubbles above heads like the squad.
+- Hits: colorful goo splats (Splatoon-like readability); death: comic pop + dissolve into goo puddle that evaporates. No blood, no gore.
+
+**Effects & tech:**
+- Simple blob shadows under characters in addition to real shadows, for readability.
+- Build characters from primitives (capsules, spheres, rounded boxes) merged per character; CC0 bases (Kenney, Quaternius) only if they match the chibi style. Log sources in `CREDITS.md`.
+- Deliver a "character lineup" screenshot (all squad members + both aliens, front and gameplay-camera view) for my review before wiring them into gameplay.
+
+## 6e. Playtest bot for balance testing
+
+After the graphics milestone, build an automated **playtest bot** that plays missions on many levels and reports whether the game is balanced. It will run nightly on my home server together with the map batch test.
+
+**Architecture requirement (applies from now, incl. M4–M6):**
+- Keep game logic separate from rendering: a pure, **deterministic simulation** (`src/sim/`) with fixed timestep and seeded RNG, no Three.js/DOM inside. Rendering and input only read state and send commands.
+- The sim must run **headless in Node, much faster than real time** (target: a full mission in a few seconds).
+- All player actions go through one **command interface** (move, aim, fire, crouch, switch, ability, pause orders), so a human and the bot control the squad the same way.
+
+**Bot profiles** (each plays the same levels and seeds):
+- **Stealth** – avoids vision cones, uses distractions and takedowns, fires only when needed.
+- **Aggressive** – runs straight for the objective and shoots everything.
+- **Tactical** – mixes both, uses cover, abilities and tactical pause sensibly.
+- **Novice** – noisy, poor aim (random aim error), slow reactions; simulates a first-time player.
+Bots get the same information a player has (no wallhacks: only line-of-sight, sounds, last-known positions).
+
+**Runner:** `npm run playtest -- --levels fixtures|random:N --bbox ... --runs 20 --profiles all`
+- Runs N missions per level × profile, in parallel worker threads.
+- Saves each run as a **replay** (level seed + command log) that I can open and watch in the browser at any speed, especially failed or extreme runs.
+
+**Metrics per run:** win/lose, mission time, squad members lost, times detected, alerts triggered, shots fired/hit, kills by alien type, damage taken by source, ammo running out, ability usage, where squad members died (heatmap), objective phase where runs fail.
+
+**Report:** CSV + a static HTML report (`playtest-report/index.html`) with win rate per profile, distributions, death heatmaps on the map, and a list of **outlier levels** (too easy/too hard, unwinnable, spawn problems).
+
+**Balance targets** (put in `tuning.ts`, show pass/fail in the report): Novice 20–40% win, Aggressive 40–60%, Stealth 60–80%, Tactical 70–90%; median mission 5–10 min of game time; Stealth runs should be clearly quieter (fewer alerts) than Aggressive – otherwise stealth isn't rewarded.
+
+**Tuning sweeps:** `npm run playtest:sweep -- --param alien.detectionRate --range 0.6:1.4:0.1` runs the bots across a range of values for one or more tuning parameters and charts how win rates move, so I can pick values with data instead of guessing. Never change `tuning.ts` automatically – suggest values in the report.
+
 ## 7. Neighboring tiles & campaign spread (later – after the demo milestones)
 
 - The world is divided into fixed tiles of ~400 × 400 m (snap to a global grid, so tile IDs are stable).
@@ -287,6 +373,7 @@ Planning: build the audio system and placeholders as part of **M9 Polish** (alie
 - **Regional style packs:** facade/roof/color styles by region (Paris Haussmann + zinc roofs, London brick terraces, Amsterdam gables, New York brownstones, Stockholm stone city + copper roofs). Choose style from location + OSM tags (`roof:shape`, `roof:colour`, `building:colour`, `building:material`, `building:part`). Start by making sure the generator already reads and stores these tags.
 - **Landmarks:** hand-built low-poly models for famous buildings (5–10 per major city), placed by OSM ID/coordinates, replacing the generic extrusion.
 - **Destructible outdoor props & cover:** cars, barrels, bushes/hedges, fences, bus stops, crates etc. that you can hide behind *and* shoot apart. Cover degrades as it takes damage (car windows shatter, bushes get shredded, fences break), some props react (barrels explode, car alarms go off = noise event that draws aliens). Destroyed cover changes sightlines mid-fight. Keep props as data-driven entities with health and "cover value" so this can be added without reworking the level builder.
+- **Sprint:** hold Shift to sprint (~1.6× run speed) with a stamina bar that drains while sprinting and recovers when walking/still. Sprinting is loud (bigger noise radius), you can't aim or fire while sprinting, and there's a short slow-down when stopping. Optional: slide into cover at the end of a sprint. Inactive squad members following you sprint along. Add the tuning values (speed, stamina, noise radius) to `tuning.ts` and include sprint in the playtest bot's action set.
 - Light base/research layer, co-op.
 
 ## 9. Reference games
@@ -299,6 +386,8 @@ Planning: build the audio system and placeholders as part of **M9 Polish** (alie
 1. **M4 Squad** – as originally specified.
 2. **M5 Aliens & stealth** – as specified, plus the line-of-sight visibility and last-known silhouettes (section 3) and the goo/dissolve effects (section 4).
 3. **M6 Mission loop + tactical pause** – as specified.
+3b. **Graphics milestone** – art direction and character/alien look (sections 6c and 6d).
+3c. **Playtest bot** – headless sim runner, bot profiles, replays, report, balance targets and tuning sweeps (section 6e). (Keep the sim/render separation from 6e already while building M4–M6.)
 4. **M7 Hook** – shareable URLs, featured locations, **globe start screen and zoom-in flight (section 2)**, loading hidden inside the flight.
 5. **M8 Batch testing** – as specified; add stable tile IDs to `mapgen` (section 7) and store the style-related OSM tags (section 8).
 6. **M9 Polish** – as specified, plus the full audio system, adaptive music and placeholder sounds (section 6b).
@@ -318,3 +407,14 @@ Added to the next milestone (M8) on top of batch testing:
    - handle what goes under them (roads/water/rails stay passable below; `tunnel=*` stays underground and is not drawn);
    - look at representing terrain height (elevation) so slopes and levels read like the real place – decide data source and approach in DECISIONS.md (no paid services, no API keys);
    - let the batch report flag levels with bridges/height so they can be checked.
+
+## Development queue (updated 2026-12-04)
+
+The design update above was re-sent on 2026-12-04 with three new sections (6c art direction, 6d characters & aliens look, 6e playtest bot) and sprint under "later ideas". Its plan puts the graphics milestone and the playtest bot before M7, but M7 and M9 are already done, so they are queued after M8 instead:
+
+1. **M8 Batch testing** (+ tile IDs, style tags, Heavy → Assault, lower camera angle, bridges; terrain height data) – in progress / done.
+2. **G Graphics milestone** – sections 6c + 6d (palette, building details and roofs from the stored style tags, streets, post-processing, chibi squad + aliens with a lineup screenshot for review first). **Terrain height rendering goes here too** (the ground, roads and buildings get rebuilt anyway; the elevation data is ready from M8).
+3. **P Playtest bot** – section 6e (pure deterministic `src/sim/` with fixed timestep + command interface, headless runner, bot profiles, replays, report, balance targets, tuning sweeps). Runs nightly next to `npm run batch`.
+4. **M10 Mission variety + place-based gameplay** – sections 5 and 6.
+5. **M11 Neighboring tiles & campaign map** – section 7 (tile ids exist from M8).
+6. Later ideas (section 8, incl. sprint and destructible cover) – only when asked.

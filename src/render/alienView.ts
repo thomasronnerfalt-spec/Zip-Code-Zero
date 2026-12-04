@@ -1,7 +1,9 @@
 import { CanvasTexture, Group, Mesh, Sprite, SpriteMaterial, type Material, type MeshToonMaterial } from "three";
 import type { Alien } from "../game/aliens";
 import { tuning } from "../game/tuning";
+import { standHeight, type Grid } from "../mapgen/grid";
 import { makeAlienBrute, makeAlienDrone } from "./models";
+import { Stand } from "./stand";
 
 function iconTexture(ch: string, color: string) {
   const c = document.createElement("canvas");
@@ -31,6 +33,7 @@ interface Rig {
   barFill: Sprite;
   head: number;
   ghost: boolean;
+  base: number;
 }
 
 /**
@@ -46,7 +49,13 @@ export class AlienView {
   private readonly texQ = iconTexture("?", "#ffd23f");
   private readonly texX = iconTexture("!", "#ff5a4a");
 
-  constructor(private readonly aliens: Alien[]) {
+  private readonly stand: Stand;
+  private lastTime = 0;
+  private readonly grid: Grid | null;
+
+  constructor(private readonly aliens: Alien[], grid: Grid | null = null) {
+    this.stand = new Stand(grid);
+    this.grid = grid;
     this.rigs = aliens.map((a) => {
       const model = a.kind === "brute" ? makeAlienBrute() : makeAlienDrone();
       model.position.set(a.pos.x, 0, a.pos.z);
@@ -72,15 +81,19 @@ export class AlienView {
       barFill.center.set(0, 0.5);
       barFill.renderOrder = 11;
       this.group.add(model, icon, barBg, barFill);
-      return { model, mats, outlines, icon, barBg, barFill, head, ghost: false };
+      return { model, mats, outlines, icon, barBg, barFill, head, ghost: false, base: 0 };
     });
   }
 
   update(time: number) {
     const D = tuning.aliens.dissolveSeconds, LK = tuning.stealth.lastKnownSeconds;
+    const dt = Math.min(0.1, Math.max(0, time - this.lastTime));
+    this.lastTime = time;
     this.aliens.forEach((a, i) => {
       const r = this.rigs[i]!;
       const g = r.model;
+      const base = this.stand.y(a, a.pos.x, a.pos.z, dt);
+      r.base = base;
       r.icon.visible = r.barBg.visible = r.barFill.visible = false;
       const outline = a.alive && a.visible && a.taggedFor <= 0; // no outline on ghosts, dissolving or see-through aliens
       for (const o of r.outlines) o.visible = outline;
@@ -90,7 +103,7 @@ export class AlienView {
         g.visible = a.visible && k < 1;
         if (!g.visible) return;
         this.setGhost(r, false);
-        g.position.set(a.pos.x, -k * 0.4, a.pos.z);
+        g.position.set(a.pos.x, base - k * 0.4, a.pos.z);
         g.scale.set(1 + k * 0.5, Math.max(0.01, 1 - k), 1 + k * 0.5);
         for (const m of r.mats) { m.transparent = true; m.opacity = 1 - k; m.emissive.setHex(0x9bff6a); m.emissiveIntensity = 1 - k; }
         return;
@@ -100,7 +113,7 @@ export class AlienView {
         this.setGhost(r, false);
         g.visible = true;
         const bob = a.kind === "brute" ? Math.abs(Math.sin(time * (a.moving ? 6 : 1.5))) * 0.08 : Math.abs(Math.sin(time * 2.2 + i * 0.7)) * 0.15;
-        g.position.set(a.pos.x, bob, a.pos.z);
+        g.position.set(a.pos.x, base + bob, a.pos.z);
         g.rotation.y = a.facing;
         const flash = Math.max(0, 1 - a.hitFor / 0.12);
         const tagged = a.taggedFor > 0;
@@ -119,7 +132,7 @@ export class AlienView {
       if (a.lastSeenPos && a.lastSeenFor < LK) {
         this.setGhost(r, true);
         g.visible = true;
-        g.position.set(a.lastSeenPos.x, 0, a.lastSeenPos.z);
+        g.position.set(a.lastSeenPos.x, this.grid ? standHeight(this.grid, a.lastSeenPos.x, a.lastSeenPos.z, base > 0.5).y : 0, a.lastSeenPos.z);
         g.scale.setScalar(1);
         const o = 0.4 * (1 - a.lastSeenFor / LK);
         for (const m of r.mats) m.opacity = o;
@@ -130,7 +143,7 @@ export class AlienView {
   }
 
   private overlay(r: Rig, a: Alien) {
-    const y = r.head;
+    const y = r.head + r.base;
     if (a.state === "alert" || a.state === "suspicious" || a.state === "search") {
       r.icon.visible = true;
       (r.icon.material as SpriteMaterial).map = a.state === "alert" ? this.texX : this.texQ;

@@ -1,5 +1,5 @@
 import { distToSegment, dist, pointInPolygon, polylineLength } from "./geom";
-import { BLOCK_MOVE, ROAD, WATER, type Grid } from "./grid";
+import { BLOCK_MOVE, BRIDGE, ROAD, WATER, type Grid } from "./grid";
 import { isCarRoad } from "./classify";
 import type { Rng } from "./rng";
 import type { Area, Prop, Road, Vec2 } from "./types";
@@ -39,7 +39,7 @@ export function scatterProps(
   busStops: Vec2[], barriers: Vec2[][],
 ): Prop[] {
   const props: Prop[] = [];
-  const tryPlace = (raw: Prop, avoid = BLOCK_MOVE | WATER): boolean => {
+  const tryPlace = (raw: Prop, avoid = BLOCK_MOVE | WATER | BRIDGE): boolean => {
     const p = normProp(raw);
     if (!grid.propFits(p, avoid)) return false;
     props.push(p);
@@ -96,7 +96,7 @@ export function scatterProps(
         if (rng() > 0.55) continue;
         const pos: Vec2 = [u * ux + v * vx, u * uz + v * vz];
         if (!pointInPolygon(pos, poly, area.holes)) continue;
-        if (tryPlace({ kind: "car", pos, rotY: rot + Math.PI / 2 + (rng() < 0.5 ? 0 : Math.PI) }, BLOCK_MOVE | WATER | ROAD)) count++;
+        if (tryPlace({ kind: "car", pos, rotY: rot + Math.PI / 2 + (rng() < 0.5 ? 0 : Math.PI) }, BLOCK_MOVE | WATER | ROAD | BRIDGE)) count++;
       }
     }
   }

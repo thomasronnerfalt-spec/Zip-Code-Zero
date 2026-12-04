@@ -17,6 +17,20 @@ export interface Building {
   holes?: Ring[];
   heightM: number;
   kind: BuildingKind;
+  /** Style-related OSM tags, stored as-is for regional style packs later (only the ones present). */
+  style?: BuildingStyle;
+}
+
+export interface BuildingStyle {
+  roofShape?: string;
+  roofColour?: string;
+  roofMaterial?: string;
+  colour?: string;
+  material?: string;
+  levels?: number;
+  roofLevels?: number;
+  /** Original building=* value (house, apartments, church…). */
+  type?: string;
 }
 
 export interface Road {
@@ -24,6 +38,8 @@ export interface Road {
   line: Vec2[];
   widthM: number;
   kind: RoadKind;
+  /** Set for bridges: OSM layer (≥1) and the deck height in meters (5 m over roads/rail, lower over water). */
+  bridge?: { layer: number; deckM: number };
 }
 
 export interface Area {
@@ -55,6 +71,8 @@ export interface LevelMeta {
   seed: number;
   source: "OpenStreetMap";
   generated: string;
+  /** Stable id of the ~400 m world tile the centre lies in (see mapgen/worldTiles.ts). */
+  tileId?: string;
 }
 
 export interface Level {

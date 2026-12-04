@@ -12,6 +12,9 @@ export class CameraRig {
   /** Point the camera wants to look at (usually the active squad member). */
   readonly target = new Vector3();
   private readonly focus = new Vector3();
+  private readonly lookPoint = new Vector3();
+  /** 0 at normal angles … 1 at the lowest tilt (how far ahead the view is shifted). */
+  lowK = 0;
   private yawGoal = 0;
   private yaw = 0; // smoothed radians
   private pitchGoal = T.pitchDeg * DEG;
@@ -49,6 +52,8 @@ export class CameraRig {
 
   /** Smoothed point the camera looks at. */
   get focusPoint() { return this.focus; }
+  /** Where the camera actually looks (shifted ahead of the focus at low angles). */
+  get viewPoint() { return this.lookPoint; }
   get currentDistance() { return this.distance; }
 
   /** Debug/intro: set the distance directly, ignoring zoom limits. */
@@ -78,12 +83,17 @@ export class CameraRig {
     this.distance += (this.distanceGoal - this.distance) * damp(T.rotateSharpness, dt);
 
     const horiz = Math.cos(this.pitch) * this.distance;
+    // Low angles: look further ahead (the soldier moves toward the bottom of the screen).
+    const lowK = this.lowK = clamp((T.lookAheadDeg - this.pitch / DEG) / (T.lookAheadDeg - T.pitchMinDeg), 0, 1);
+    const ahead = lowK * lowK * T.lookAhead * this.distance;
+    const ax = this.focus.x - Math.sin(this.yaw) * ahead, az = this.focus.z - Math.cos(this.yaw) * ahead;
     // yaw 0: camera sits south of the target (+z) looking north (-z).
     this.camera.position.set(
-      this.focus.x + Math.sin(this.yaw) * horiz,
+      ax + Math.sin(this.yaw) * horiz,
       this.focus.y + Math.sin(this.pitch) * this.distance,
-      this.focus.z + Math.cos(this.yaw) * horiz,
+      az + Math.cos(this.yaw) * horiz,
     );
-    this.camera.lookAt(this.focus);
+    this.lookPoint.set(ax, this.focus.y, az);
+    this.camera.lookAt(this.lookPoint);
   }
 }

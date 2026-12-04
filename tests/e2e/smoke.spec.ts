@@ -320,3 +320,26 @@ test("M9 audio: unlocks on first input, music layers start, game sounds play, M 
   await page.screenshot({ path: "test-results/screenshots/m9-audio.png" });
   expect(errors).toEqual([]);
 });
+
+test("M8 bridges: walk up onto a raised deck; low camera angle; Brick is Assault", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("./");
+  await page.getByText("Dev menu").click();
+  await page.locator('[data-fixture="real-stockholm-sodermalm"]').click();
+  await page.waitForFunction(() => window.__zcz.state === "playing", null, { timeout: 30_000 });
+  await expect(page.locator(".squad").getByText("Assault").first()).toBeVisible();
+  const bridges = await page.evaluate(() => window.__zcz.bridges!());
+  const high = bridges.sort((a, b) => b.deckM - a.deckM)[0]!;
+  expect(high.deckM).toBeGreaterThan(1);
+  const a = high.line[0]!, b = high.line[high.line.length - 1]!;
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const;
+  // stand at one end, walk to the middle along the deck
+  await page.evaluate(([x, z]) => { window.__zcz.clearAliens!(); window.__zcz.placeSoldier!(0, x, z); }, a);
+  await page.evaluate(([x, z]) => window.__zcz.orderMove!(0, x, z), mid);
+  await expect.poll(() => page.evaluate(() => window.__zcz.soldierY!(0)), { timeout: 15_000 }).toBeGreaterThan(high.deckM * 0.6);
+  await page.screenshot({ path: "test-results/screenshots/m8-bridge.png" });
+  await page.evaluate(() => window.__zcz.tilt!(-400)); // as low as it goes
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: "test-results/screenshots/m8-low-camera.png" });
+  expect(errors).toEqual([]);
+});

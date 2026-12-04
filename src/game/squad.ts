@@ -48,7 +48,7 @@ export interface SquadInput {
 
 export const SQUAD_DEFS: { id: SoldierId; name: string; role: string; color: number; weapon: WeaponDef }[] = [
   { id: "hawk", name: "Hawk", role: "Sniper", color: 0x2f80ed, weapon: WEAPONS.longbow },
-  { id: "brick", name: "Brick", role: "Heavy", color: 0xe8743b, weapon: WEAPONS.breacher },
+  { id: "brick", name: "Brick", role: "Assault", color: 0xe8743b, weapon: WEAPONS.breacher },
   { id: "ghost", name: "Ghost", role: "Infiltrator", color: 0x7d5ce0, weapon: WEAPONS.hush },
 ];
 

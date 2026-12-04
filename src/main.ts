@@ -62,6 +62,11 @@ type DebugInfo = {
   orderTarget?: (i: number, alienId: number | null) => void;
   /** Test hook: put soldier i at (x, z). */
   placeSoldier?: (i: number, x: number, z: number) => void;
+  /** Test hook: bridges in the level (line, deck height) and the drawn height of soldier i. */
+  bridges?: () => { line: [number, number][]; deckM: number; kind: string }[];
+  soldierY?: (i: number) => number;
+  /** Test hook: tilt the camera like a right-drag of `dyPx` pixels (negative = toward the horizon). */
+  tilt?: (dyPx: number) => void;
   /** Test hook: audio engine state. */
   audio?: () => ReturnType<AudioEngine["debug"]>;
   /** Test hook: the current flight (null when not flying). */
@@ -175,6 +180,9 @@ debug.placeSoldier = (i, x, z) => {
   if (m.holdPos) m.holdPos = { x, z };
 };
 debug.shareLink = () => shareLink();
+debug.bridges = () => (level?.roads ?? []).filter((r) => r.bridge).map((r) => ({ line: r.line, deckM: r.bridge!.deckM, kind: r.kind }));
+debug.soldierY = (i) => { const m = game?.squad.members[i]; return m && squadView ? squadView.stand.last(m) : 0; };
+debug.tilt = (dy) => stage.rig.orbit(0, dy);
 debug.aliens = () => {
   const aliens = game?.aliens ?? [];
   const L = game?.squad.leader;
@@ -430,12 +438,12 @@ function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number) {
   level = gen.level;
   view = buildLevelView(level, gen.grid);
   game = new GameSession(level, gen.grid);
-  squadView = new SquadView(game.squad);
-  alienView = new AlienView(game.aliens);
+  squadView = new SquadView(game.squad, gen.grid);
+  alienView = new AlienView(game.aliens, gen.grid);
   cones = new VisionCones(gen.grid, game.aliens);
   cones.enabled = conesOn;
   effects = new Effects();
-  orders = new OrderView(game.squad, game.aliens);
+  orders = new OrderView(game.squad, game.aliens, gen.grid);
   world.add(view.group, cones.group, orders.group, squadView.group, alienView.group, effects.group);
   stage.setWorld(world);
   const sp = level.spawns.player;
@@ -732,7 +740,7 @@ function frame(now: number) {
     });
     for (const ev of events) { present(ev); sound.event(ev); }
     const L = game.squad.leader;
-    stage.rig.target.set(L.pos.x, 0, L.pos.z);
+    stage.rig.target.set(L.pos.x, squadView ? squadView.stand.last(L) * 0.7 : 0, L.pos.z);
     if (game.mission.over && endIn < 0) endIn = 1.4;
   }
   if (endIn >= 0) {

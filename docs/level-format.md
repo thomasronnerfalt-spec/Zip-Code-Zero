@@ -16,9 +16,10 @@ with `buildGrid(level)` – generation and rebuild produce identical grids (test
 ```ts
 type Level = {
   version: 1;
-  meta: { name; lat; lon; sizeM; seed; source: "OpenStreetMap"; generated /* ISO time */ };
-  buildings: { id; polygon: Ring; holes?: Ring[]; heightM; kind: "residential"|"commercial"|"industrial"|"school"|"church"|"other" }[];
-  roads:     { id; line: Vec2[]; widthM; kind: RoadKind }[];
+  meta: { name; lat; lon; sizeM; seed; source: "OpenStreetMap"; generated /* ISO time */; tileId? /* world tile, e.g. "t41554_28129" */ };
+  buildings: { id; polygon: Ring; holes?: Ring[]; heightM; kind: "residential"|"commercial"|"industrial"|"school"|"church"|"other";
+               style?: { roofShape?; roofColour?; roofMaterial?; colour?; material?; levels?; roofLevels?; type? } /* raw OSM style tags */ }[];
+  roads:     { id; line: Vec2[]; widthM; kind: RoadKind; bridge?: { layer /* ≥1 */; deckM /* deck height, m */ } }[];
   areas:     { id; polygon: Ring; holes?: Ring[]; kind: "park"|"grass"|"forest"|"water"|"parking"|"plaza" }[];
   trees:     Vec2[];
   props:     { kind: "car"|"dumpster"|"busstop"|"fence"|"crates"; pos: Vec2; rotY }[];
@@ -46,8 +47,12 @@ footway, path, cycleway, steps, track, rail, other.
 | `COVER` | low cover: trees, cars, crates, fences… |
 | `ROAD` | any road/path surface (used for spawn placement) |
 | `WATER` | water |
+| `BRIDGE` | bridge deck (walkable, also over water); `grid.deck[i]` holds its height |
+| `UNDER` | a deck with a road/rail running underneath (two levels; see `standHeight`) |
 
 `buildingId` maps a cell to its index in `level.buildings` (used for building fade-out).
+Bridges are added after water and normal roads (`addRoadsAndBridges`), lowest layer first. Deck height: 5 m × layer
+over roads/rail, 1.8 m over water, 1.2 m otherwise, with ramps at unclipped ends (`deckHeight`).
 `findPath` (A*, 8-dir, no corner cutting), `lineOfSight` (DDA raycast) and `walkableLine` live in `pathfind.ts`.
 
 ## Generation rules (summary)

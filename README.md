@@ -4,7 +4,7 @@ A cartoony top-down squad stealth/action game that runs in the browser. Type in 
 
 Live demo: https://thomasronnerfalt-spec.github.io/Zip-Code-Zero/
 
-Status: milestones 1–7 and 9 are done (setup, map generation, level rendering, squad, aliens & stealth, mission loop + tactical pause, globe start screen + zoom-in dive with shareable links, polish + adaptive audio), plus mouse look and a minimap. M9 was done before M8 at our request; next is M8 (batch testing, plus: rename Heavy to Assault, a lower camera angle, and height + bridges – see the end of `docs/spec.md`).
+Status: milestones 1–9 are done (setup, map generation, level rendering, squad, aliens & stealth, mission loop + tactical pause, globe start screen + zoom-in dive with shareable links, batch testing + bridges + tile ids, polish + adaptive audio), plus mouse look and a minimap. Next in the queue: the graphics milestone (art direction, characters, terrain height), then the playtest bot – see "Development queue" at the end of `docs/spec.md`.
 
 The full spec (original brief + design update) is in [`docs/spec.md`](docs/spec.md).
 
@@ -37,7 +37,7 @@ This summarizes the design update that applies from M4 onward. Details are in `d
   - destructible cover (props are data-driven with health and cover value)
   - a light base layer and co-op
 
-**Milestones:** M4 Squad → M5 Aliens & stealth (+ visibility, goo) → M6 Mission loop + tactical pause → M7 Hook (globe + dive, URLs) → M8 Batch testing (+ tile IDs, style tags, Heavy → Assault, lower camera angle, height + bridges) → M9 Polish (+ audio) → M10 Mission variety + place-based play → M11 Neighboring tiles & campaign map.
+**Milestones:** M4 Squad → M5 Aliens & stealth (+ visibility, goo) → M6 Mission loop + tactical pause → M7 Hook (globe + dive, URLs) → M8 Batch testing (+ tile IDs, style tags, Heavy → Assault, lower camera angle, bridges, elevation data) → M9 Polish (+ audio) → **G** Graphics milestone (art direction, chibi characters, terrain height) → **P** Playtest bot → M10 Mission variety + place-based play → M11 Neighboring tiles & campaign map.
 
 # Development
 
@@ -62,6 +62,34 @@ npx tsx scripts/trim-fixture.ts <file…>     # shrink an existing fixture (clip
 ```
 
 In the game, the start screen's **Dev menu** loads any fixture without network access.
+
+## Batch testing (map generator)
+
+```bash
+npm run batch -- --fixtures                                   # offline: every file in fixtures/
+npm run batch -- --random 100 --bbox 17.9,59.28,18.15,59.37   # random places in a box (minLon,minLat,maxLon,maxLat)
+npm run batch -- --points places.csv                          # one "lat,lon[,name]" per line
+```
+
+Options: `--size 400`, `--seed 1`, `--delay 12` (seconds between Overpass requests – be polite, the servers are shared),
+`--rand-seed 42` (same random places every night), `--no-elevation`, `--out batch-results`, `--cache .cache`.
+
+For every place it fetches OSM data (cached on disk in `.cache/overpass/`), runs `mapgen`, checks that the objective,
+extraction and every alien can be reached from the player spawn, and looks up the terrain height (free AWS Terrain
+Tiles, cached in `.cache/elevation/`). It writes `batch-results/batch-<time>.csv` with: name, lat, lon, tileId, ok,
+reason, flags (`unreachable`, `few-buildings`, `slow`, `bridges`, `hilly`, `no-elevation`), generation and fetch time,
+element/building/road/area/alien/bridge counts, highest bridge deck, buildings with style tags, relief (p95−p5
+height), steepest slope and min/max height. Failures are rows in the CSV, not crashes; a summary is printed at the end.
+
+**Nightly on a home server (cron):**
+
+```cron
+# every night at 03:15: 100 random places around Stockholm, same places each night, keep a log
+15 3 * * * cd /home/me/Zip-Code-Zero && git pull -q && npm ci --silent && npm run batch -- --random 100 --bbox 17.9,59.28,18.15,59.37 --rand-seed 42 >> batch-results/cron.log 2>&1
+```
+
+Use a new `--rand-seed` (or leave it out) to sample new places; the disk cache keeps repeat runs free.
+On Windows the same command runs from Task Scheduler.
 
 **Deploy:** pushing to `main` runs `.github/workflows/deploy.yml` (test → build → GitHub Pages).
 Pages must be enabled with source "GitHub Actions" (Settings → Pages).

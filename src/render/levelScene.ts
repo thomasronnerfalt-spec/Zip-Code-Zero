@@ -8,6 +8,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Grid } from "../mapgen/grid";
 import { isCarRoad } from "../mapgen/classify";
 import type { AreaKind, BuildingKind, Level, PropKind, Ring, Road, Vec2 } from "../mapgen/types";
+import { buildBridges } from "./bridges";
 import { BuildingFade } from "./fade";
 import { makeBeacon, makeExtraction } from "./models";
 
@@ -102,6 +103,7 @@ export function buildLevelView(level: Level, grid: Grid): LevelView {
   const classes = new Map<keyof typeof ROAD_Y, number[]>();
   const lanes: number[] = [];
   for (const r of level.roads) {
+    if (r.bridge) continue; // drawn raised by buildBridges
     const c = roadClass(r);
     if (!classes.has(c)) classes.set(c, []);
     ribbon(classes.get(c)!, r.line, r.widthM, ROAD_Y[c]);
@@ -118,6 +120,9 @@ export function buildLevelView(level: Level, grid: Grid): LevelView {
     m.receiveShadow = true;
     group.add(m);
   }
+
+  const bridges = buildBridges(level.roads, grid);
+  if (bridges) { keep(bridges.geometry); keep(bridges.material as Material); group.add(bridges); }
 
   // ---- buildings (one merged mesh + one merged outline) ----
   const heights = level.buildings.map((b) => b.heightM);

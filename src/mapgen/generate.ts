@@ -1,6 +1,7 @@
-import { areaKind, buildingHeight, buildingKind, roadInfo, waterwayWidth } from "./classify";
+import { areaKind, bridgeLayer, buildingHeight, buildingKind, buildingStyle, roadInfo, waterwayWidth } from "./classify";
+import { tileAt } from "./worldTiles";
 import { bufferSegments, clipPolyline, clipRingToSquare, openRing, pointInRing, polygonArea, ringArea, simplifyLine, simplifyRing } from "./geom";
-import { Grid } from "./grid";
+import { BRIDGE, Grid, ROAD, WATER } from "./grid";
 import { indexOsm, isClosed, relationRings, type OsmIndex } from "./osm";
 import { makeProjection } from "./project";
 import { scatterProps, scatterTrees } from "./props";
@@ -80,7 +81,8 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
     if (isBuilding) {
       if (polygonArea(outer, holes) < MIN_BUILDING_M2) return;
       const kind = buildingKind(tags);
-      buildings.push({ id, polygon: outer, ...(holes.length ? { holes } : {}), heightM: r2(buildingHeight(tags, kind)), kind });
+      const style = buildingStyle(tags);
+      buildings.push({ id, polygon: outer, ...(holes.length ? { holes } : {}), heightM: r2(buildingHeight(tags, kind)), kind, ...(style ? { style } : {}) });
     } else if (ak) {
       if (ringArea(outer) < 4) return;
       areas.push({ id, polygon: outer, ...(holes.length ? { holes } : {}), kind: ak });
@@ -117,7 +119,8 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
     parts.forEach((part, k) => {
       if (part.length < 2) return;
       const id = `w${w.id}${parts.length > 1 ? "_" + k : ""}`;
-      if (info) roads.push({ id, line: part, widthM: info.widthM, kind: info.kind });
+      const layer = info ? bridgeLayer(tags) : 0;
+      if (info) roads.push({ id, line: part, widthM: info.widthM, kind: info.kind, ...(layer ? { bridge: { layer, deckM: 0 } } : {}) });
       else if (ww) bufferSegments(part, ww).forEach((q, j) => areas.push({ id: `${id}_${j}`, polygon: q.map(roundPt), kind: "water" }));
       else if (isBarrier) barriers.push(part);
       else if (isTreeRow) treeRows.push(part);
@@ -142,7 +145,13 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
   const grid = new Grid(sizeM);
   buildings.forEach((b, i) => grid.addBuilding(i, b.polygon, b.holes));
   for (const a of areas) if (a.kind === "water") grid.addWater(a.polygon, a.holes);
-  for (const r of roads) grid.addRoad(r.line, r.widthM);
+  for (const r of roads) if (!r.bridge) grid.addRoad(r.line, r.widthM);
+  // Bridges: deck height from what they cross (traffic → full clearance, water → low), then the decks.
+  for (const r of roads.filter((x) => x.bridge).sort((a, b) => a.bridge!.layer - b.bridge!.layer)) {
+    const under = sampleUnder(grid, r.line, Math.max(4, r.widthM));
+    r.bridge!.deckM = under.traffic ? BRIDGE_CLEARANCE_M * r.bridge!.layer : under.water ? BRIDGE_WATER_M : BRIDGE_LOW_M;
+    grid.addBridge(r.line, r.widthM, r.bridge!.deckM);
+  }
   mark("grid", t);
 
   t = now();
@@ -162,6 +171,7 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
       name: opts.name ?? `${opts.lat.toFixed(4)}, ${opts.lon.toFixed(4)}`,
       lat: opts.lat, lon: opts.lon, sizeM, seed, source: "OpenStreetMap",
       generated: opts.generated ?? new Date().toISOString(),
+      tileId: tileAt(opts.lat, opts.lon).id,
     },
     buildings, roads, areas, trees, props, spawns,
   };
@@ -169,8 +179,33 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
   const counts = {
     elements: osm.elements?.length ?? 0, buildings: buildings.length, roads: roads.length, areas: areas.length,
     trees: trees.length, props: props.length, aliens: spawns.aliens.length,
+    bridges: roads.filter((r) => r.bridge).length, styledBuildings: buildings.filter((b) => b.style).length,
   };
   return { level, grid, stats: { timingsMs: timings, counts } };
+}
+
+/** Deck heights (m): over roads/rail (× layer), over water, over nothing we know of. */
+export const BRIDGE_CLEARANCE_M = 5;
+export const BRIDGE_WATER_M = 1.8;
+export const BRIDGE_LOW_M = 1.2;
+
+/** What runs under a bridge's centre line (sampled every meter; the ends, where the approach roads join, skipped). */
+function sampleUnder(grid: Grid, line: Vec2[], margin: number) {
+  let traffic = false, water = false;
+  const segs = line.slice(1).map((b, k) => Math.hypot(b[0] - line[k]![0], b[1] - line[k]![1]));
+  const len = segs.reduce((x, y) => x + y, 0);
+  let s0 = 0;
+  for (let k = 0; k < line.length - 1; s0 += segs[k]!, k++) {
+    const a = line[k]!, b = line[k + 1]!, n = Math.max(1, Math.ceil(segs[k]!));
+    for (let j = 0; j <= n; j++) {
+      const s = s0 + (segs[k]! * j) / n;
+      if (s < margin || s > len - margin) continue;
+      const f = grid.flagsAt(a[0] + ((b[0] - a[0]) * j) / n, a[1] + ((b[1] - a[1]) * j) / n);
+      if ((f & ROAD) && !(f & BRIDGE)) traffic = true;
+      if (f & WATER) water = true;
+    }
+  }
+  return { traffic, water };
 }
 
 function clipAndSimplify(ring: Ring, half: number): Ring | null {

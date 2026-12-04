@@ -56,8 +56,8 @@ export class Stage {
 
   /** Shadow camera follows what the player looks at and is sized to the current zoom, not the whole level. */
   private updateSun() {
-    const f = this.rig.focusPoint;
-    const ext = Math.min(160, Math.max(30, this.rig.currentDistance * 1.25));
+    const f = this.rig.viewPoint;
+    const ext = Math.min(180, Math.max(30, this.rig.currentDistance * (1.25 + this.rig.lowK * 1.2)));
     const cam = this.sun.shadow.camera;
     if (cam.right !== ext) {
       cam.left = cam.bottom = -ext;

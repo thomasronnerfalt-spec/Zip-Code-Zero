@@ -2,7 +2,7 @@
 export const tuning = {
   camera: {
     pitchDeg: 57, // start angle above the horizon
-    pitchMinDeg: 30, // mouse tilt limits
+    pitchMinDeg: 14, // mouse tilt limits (low = look far ahead, toward the horizon)
     pitchMaxDeg: 82,
     fovDeg: 40,
     zoomMin: 14, // distance from target, meters
@@ -13,6 +13,8 @@ export const tuning = {
     rotateSharpness: 10,
     mouseYawPerPx: 0.006, // radians per pixel of right-drag
     mousePitchPerPx: 0.2, // degrees per pixel of right-drag
+    lookAheadDeg: 40, // below this pitch the view shifts forward so the soldier sits low on screen…
+    lookAhead: 0.55, // …by up to this fraction of the zoom distance at the lowest pitch
   },
   squad: {
     walkSpeed: 4.2, // m/s

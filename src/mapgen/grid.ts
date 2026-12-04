@@ -1,4 +1,4 @@
-import type { Level, Prop, PropKind, Ring, Vec2 } from "./types";
+import type { Level, Prop, PropKind, Ring, Road, Vec2 } from "./types";
 
 // Cell flags
 export const BLOCK_MOVE = 1;
@@ -6,6 +6,33 @@ export const BLOCK_SIGHT = 2;
 export const COVER = 4; // low cover (cars, crates, fences, trees)
 export const ROAD = 8;
 export const WATER = 16;
+export const BRIDGE = 32; // a bridge deck (walkable, drawn raised – see `deck`)
+export const UNDER = 64; // a bridge deck over a road/rail that is also walkable at ground level
+/** Bridges are at least this wide to walk on (OSM footbridges are often 2 m – too tight for a squad). */
+export const BRIDGE_MIN_HALF_WIDTH = 1.6;
+
+/** Deck height of a bridge `s` meters along a bridge of length `len`; ramps down at ends that aren't clipped. */
+export function deckHeight(s: number, len: number, deckM: number, rampStart: boolean, rampEnd: boolean) {
+  const ramp = Math.max(1, Math.min(len * 0.35, deckM * 7));
+  let k = 1;
+  if (rampStart) k = Math.min(k, s / ramp);
+  if (rampEnd) k = Math.min(k, (len - s) / ramp);
+  k = Math.max(0, Math.min(1, k));
+  return deckM * k * k * (3 - 2 * k);
+}
+
+/**
+ * Which height something standing at a cell is drawn at. Pure 2D gameplay, but bridges over roads are two levels:
+ * on a deck-only cell you're up, off the bridge you're down, and over the road below you keep what you were.
+ */
+export function standHeight(g: Grid, x: number, z: number, wasOnDeck: boolean): { y: number; onDeck: boolean } {
+  const ix = g.cellX(x), iz = g.cellZ(z);
+  if (!g.inBounds(ix, iz)) return { y: 0, onDeck: false };
+  const i = g.idx(ix, iz), f = g.flags[i]!;
+  if (!(f & BRIDGE)) return { y: 0, onDeck: false };
+  const onDeck = f & UNDER ? wasOnDeck : true;
+  return { y: onDeck ? g.deck[i]! : 0, onDeck };
+}
 
 /** Footprint (length along local X, width along local Z) in meters. */
 export const PROP_SIZE: Record<PropKind, [number, number]> = {
@@ -23,12 +50,15 @@ export class Grid {
   readonly flags: Uint8Array;
   /** Index into level.buildings, or -1. */
   readonly buildingId: Int32Array;
+  /** Bridge deck height per cell (0 = no bridge). */
+  readonly deck: Float32Array;
 
   constructor(sizeM: number) {
     this.size = Math.round(sizeM);
     this.half = this.size / 2;
     this.flags = new Uint8Array(this.size * this.size);
     this.buildingId = new Int32Array(this.size * this.size).fill(-1);
+    this.deck = new Float32Array(this.size * this.size);
   }
 
   idx(ix: number, iz: number) { return iz * this.size + ix; }
@@ -132,6 +162,38 @@ export class Grid {
   addRoad(line: Vec2[], width: number) {
     this.forEachCellNearLine(line, width / 2, (i) => { this.flags[i]! |= ROAD; });
   }
+  /**
+   * A bridge deck: walkable even over water, raised to `deckM` with ramps at the (unclipped) ends. Cells where a
+   * normal road/rail runs underneath get UNDER (two levels there). Call after water and normal roads.
+   */
+  addBridge(line: Vec2[], width: number, deckM: number) {
+    const cum = [0];
+    for (let k = 1; k < line.length; k++) cum.push(cum[k - 1]! + Math.hypot(line[k]![0] - line[k - 1]![0], line[k]![1] - line[k - 1]![1]));
+    const len = cum[cum.length - 1]!;
+    const edge = (p: Vec2) => Math.max(Math.abs(p[0]), Math.abs(p[1])) >= this.half - 1;
+    const rampA = !edge(line[0]!), rampB = !edge(line[line.length - 1]!);
+    const r = Math.max(width / 2, BRIDGE_MIN_HALF_WIDTH);
+    for (let s = 0; s < line.length - 1; s++) {
+      const seg = [line[s]!, line[s + 1]!];
+      const a = seg[0]!, b = seg[1]!, segLen = cum[s + 1]! - cum[s]!;
+      this.forEachCellNearLine(seg, r, (i) => {
+        const ix = i % this.size, iz = (i / this.size) | 0;
+        const px = ix - this.half + 0.5, pz = iz - this.half + 0.5;
+        const dx = b[0] - a[0], dz = b[1] - a[1];
+        const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+        const h = deckHeight(cum[s]! + t * segLen, len, deckM, rampA, rampB);
+        const f = this.flags[i]!;
+        if ((f & ROAD) && !(f & BRIDGE) && h > 1.2) this.flags[i] = f | UNDER;
+        if (this.buildingId[i] === -1) this.flags[i]! &= ~(BLOCK_MOVE | WATER);
+        this.flags[i]! |= ROAD | BRIDGE;
+        if (h > this.deck[i]!) this.deck[i] = h;
+      });
+    }
+  }
+  deckAt(x: number, z: number) {
+    const ix = this.cellX(x), iz = this.cellZ(z);
+    return this.inBounds(ix, iz) ? this.deck[this.idx(ix, iz)]! : 0;
+  }
   addTree(p: Vec2) {
     const ix = this.cellX(p[0]), iz = this.cellZ(p[1]);
     if (this.inBounds(ix, iz)) this.flags[this.idx(ix, iz)]! |= BLOCK_MOVE | COVER;
@@ -158,12 +220,19 @@ export class Grid {
   }
 }
 
+/** Normal roads first, then bridges (lowest layer first) so a deck knows what runs under it. */
+export function addRoadsAndBridges(g: Grid, roads: Road[]) {
+  for (const r of roads) if (!r.bridge) g.addRoad(r.line, r.widthM);
+  const bridges = roads.filter((r) => r.bridge).sort((a, b) => a.bridge!.layer - b.bridge!.layer);
+  for (const r of bridges) g.addBridge(r.line, r.widthM, r.bridge!.deckM);
+}
+
 /** Rebuild the walkability grid from a finished Level (same result as during generation). */
 export function buildGrid(level: Level): Grid {
   const g = new Grid(level.meta.sizeM);
   level.buildings.forEach((b, i) => g.addBuilding(i, b.polygon, b.holes));
   for (const a of level.areas) if (a.kind === "water") g.addWater(a.polygon, a.holes);
-  for (const r of level.roads) g.addRoad(r.line, r.widthM);
+  addRoadsAndBridges(g, level.roads);
   for (const t of level.trees) g.addTree(t);
   for (const p of level.props) g.addProp(p);
   g.addBorder();
