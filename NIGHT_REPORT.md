@@ -47,3 +47,75 @@ This file is filled in step by step during the night; the summary at the end is 
 - Hedges are generated along villa plots, as low cover with gates.
 - Tests: 9 new unit tests (one flow per mission type, profiles, hedges + reachability) and a new e2e test (picker → each type). Batch: 7/7 fixtures ok on seeds 1–3.
 - Details: DECISIONS.md → "Milestone 10".
+
+## 3. P – deterministic headless sim + replays: done
+
+- `src/sim/`: a fixed 60 Hz timestep over the existing pure game session. All player actions are `Command`s, so
+  level + seed + command log = a replay. The browser plays through the same `Sim`; gameplay code is unchanged.
+- Determinism is proven in unit tests: scripted run + full bot run → JSON → replay ⇒ identical state hash and tick
+  count; different seed ⇒ different hash. Unit 140 → 148 tests, e2e 18 → 19, all green.
+- Replays play in the game: `?replay=<url>` or drop a `.json` on the window (+/− speed, Space pause, Esc leave).
+- Bots (`src/sim/bot.ts`): stealth, aggressive, tactical, novice. They only use what a player sees.
+
+## 6. Swedish style packs: done
+
+- `nordic-stone-city` + `nordic-villa` as data files (`src/render/styles/*.json`), picked from a coarse region
+  lookup + building context; explicit OSM tags win. White window frames, timber boards, dormers, copper landmarks,
+  falu red / mustard villas with dark gabled roofs, and render-only mailboxes, flagpoles, trampolines, lamps on wires
+  and bike racks.
+- Screenshots of 5 real places in `docs/screenshots/style-packs/` (Gamla stan, Södermalm, Vasastan, Djursholm,
+  Enskede).
+
+## 7. M11 – neighbouring tiles & campaign map: done (basic)
+
+- Energy barrier around the level; a campaign win frees the tile and lets you bring down one neighbour's barrier;
+  the invasion spreads one tile per win; campaign map (start screen + end screen); resources/recruits counted.
+- Not done: spending resources, recruits joining the squad, alien counter-attacks on freed tiles.
+
+## 4. Bot runs + HTML report: done
+
+10 000 runs: 25 levels (7 fixtures + 18 of 20 random Stockholm levels) × 20 level seeds × 5 missions × 4 bots, 25 min.
+Report: `playtest-report/night/index.html` (gitignored, regenerate with `npm run playtest -- --levels fixtures,random:20 --runs 20 --out playtest-report/night`).
+Screenshot + summary: `docs/playtest/night-report.png`, `docs/playtest/night-summary.json`. All balance targets **fail**:
+
+| Target | Result | Goal |
+|---|---|---|
+| novice / aggressive / stealth / tactical win rate | 100 / 99 / 98 / 98 % | 20–40 / 40–60 / 60–80 / 70–90 % |
+| median mission time | 2.7 min | 5–10 min |
+| stealth alerts vs aggressive | 6.8 vs 9.1 (74 %) | ≤ 60 % |
+
+## 5. Tuning sweeps: running when the night budget ran out
+
+`scripts/dev/night-sweeps.sh` runs 5 sweeps into `playtest-report/night/` (drone damage, alien hit chance, detect rate,
+alien count, alien hp – all relative to today's values; tuning.ts is untouched). The drone-damage sweep finished;
+the rest may still be running or may have been stopped. To get the recommendation table and link the sweeps into the
+report: `npx tsx scripts/dev/sweep-advice.ts playtest-report/night`.
+
+## Summary
+
+**Done:** audit, M10, P (sim + replays + determinism tests), bot runs + HTML report, Swedish style packs, M11 (basic).
+**Partly done:** tuning sweeps (1 of 5 confirmed finished, no recommendation table yet).
+
+### Top 5 balance findings
+1. **Far too easy.** Every bot wins about 98–100 %, even the novice (42 % hit rate, almost never loses a soldier: 0.01 lost per run).
+2. **Aliens hardly hurt the squad.** Aggressive takes about 3 HP of damage per mission. A single drone dies within about 2 s of being alerted and fires about 1 shot, because all three squad members auto-fire (checked by hand in `scripts/dev/drone-check.ts`).
+3. **Missions are short**: median 2.7 min (target 5–10). Hold is longest at 4.8 min; beacon, spire and steal take about 2.2 min.
+4. **Difficulty depends on the level layout, not the mission type.** When runs fail, all five missions tend to fail on the same level seed. Example: random 1 #13 (water) puts the objective 60 m from the player with 5 aliens 46 m away, and the squad is wiped in 21 s.
+5. **Stealth is barely quieter than aggressive** (74 % of the alerts vs the ≤ 60 % target). Stealth has the most timeouts (57): on random 15 a path exists, but the stealth bot waits forever. That is a bot limitation, not a broken level.
+
+### Recommended tuning (to check with the sweeps)
+These come from findings 1–3; the sweep numbers are not in yet.
+- Make each alien last longer or hit harder: drone hp ×1.5–2 or drone damage ×2.
+- Slow down follower auto-fire: `squad.reactionSeconds` 0.8 → 1.5, or only fire when the active soldier fires.
+- Keep the objective ≥ 120 m from the player spawn, so missions get longer and fewer start in a firefight.
+- Make the novice bot weaker before trusting its numbers (aimError 0.16 → 0.3, react 0.9 → 1.5 s).
+
+### Broken levels
+- random 12 and random 13: "no large walkable area" on every seed (generation problem).
+- random 1 #13: unfair spawn (see finding 4).
+
+### Replays worth watching
+In the report table: random 15 #1 (stealth bot stuck), random 1 #13 (21-second wipe), park-water #19 hold (slowest win), city-block #17 hold (closest call).
+
+### Next step
+Finish the sweeps → change tuning.ts per the table → re-run the bots. Fix the stealth bot's endless waiting and the "no walkable area" levels.

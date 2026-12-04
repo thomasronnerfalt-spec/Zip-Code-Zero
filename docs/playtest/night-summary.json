@@ -1,0 +1,404 @@
+{
+ "meta": {
+  "generated": "2026-12-04T23:14:20.005Z",
+  "seconds": 1513,
+  "runsPerLevel": 20,
+  "threads": 15,
+  "maxMinutes": 15,
+  "overrides": {},
+  "places": [
+   {
+    "name": "city-block",
+    "fixture": true,
+    "lat": 59.3165,
+    "lon": 18.0718
+   },
+   {
+    "name": "park-water",
+    "fixture": true,
+    "lat": 59.3326,
+    "lon": 18.0649
+   },
+   {
+    "name": "real-paris-eiffel",
+    "fixture": true,
+    "lat": 48.8566,
+    "lon": 2.2945
+   },
+   {
+    "name": "real-stockholm-gamla-stan",
+    "fixture": true,
+    "lat": 59.3251,
+    "lon": 18.0706
+   },
+   {
+    "name": "real-stockholm-sodermalm",
+    "fixture": true,
+    "lat": 59.3165,
+    "lon": 18.0718
+   },
+   {
+    "name": "real-us-suburb",
+    "fixture": true,
+    "lat": 40.7262,
+    "lon": -73.5148
+   },
+   {
+    "name": "suburb",
+    "fixture": true,
+    "lat": 41.7508,
+    "lon": -88.1535
+   },
+   {
+    "name": "random 1",
+    "fixture": false,
+    "lat": 59.34017,
+    "lon": 18.0069
+   },
+   {
+    "name": "random 2",
+    "fixture": false,
+    "lat": 59.37787,
+    "lon": 18.08441
+   },
+   {
+    "name": "random 3",
+    "fixture": false,
+    "lat": 59.27622,
+    "lon": 18.03431
+   },
+   {
+    "name": "random 4",
+    "fixture": false,
+    "lat": 59.29098,
+    "lon": 18.06866
+   },
+   {
+    "name": "random 5",
+    "fixture": false,
+    "lat": 59.37982,
+    "lon": 18.01531
+   },
+   {
+    "name": "random 6",
+    "fixture": false,
+    "lat": 59.28749,
+    "lon": 18.15872
+   },
+   {
+    "name": "random 7",
+    "fixture": false,
+    "lat": 59.36186,
+    "lon": 17.95745
+   },
+   {
+    "name": "random 8",
+    "fixture": false,
+    "lat": 59.27959,
+    "lon": 18.02526
+   },
+   {
+    "name": "random 9",
+    "fixture": false,
+    "lat": 59.35299,
+    "lon": 18.06372
+   },
+   {
+    "name": "random 10",
+    "fixture": false,
+    "lat": 59.25058,
+    "lon": 18.01477
+   },
+   {
+    "name": "random 11",
+    "fixture": false,
+    "lat": 59.3756,
+    "lon": 17.86792
+   },
+   {
+    "name": "random 12",
+    "fixture": false,
+    "lat": 59.33885,
+    "lon": 17.86104
+   },
+   {
+    "name": "random 13",
+    "fixture": false,
+    "lat": 59.29004,
+    "lon": 17.87162
+   },
+   {
+    "name": "random 14",
+    "fixture": false,
+    "lat": 59.27785,
+    "lon": 18.12424
+   },
+   {
+    "name": "random 15",
+    "fixture": false,
+    "lat": 59.32955,
+    "lon": 17.85949
+   },
+   {
+    "name": "random 16",
+    "fixture": false,
+    "lat": 59.27595,
+    "lon": 18.14494
+   },
+   {
+    "name": "random 17",
+    "fixture": false,
+    "lat": 59.32316,
+    "lon": 18.13316
+   },
+   {
+    "name": "random 18",
+    "fixture": false,
+    "lat": 59.29792,
+    "lon": 18.00746
+   },
+   {
+    "name": "random 19",
+    "fixture": false,
+    "lat": 59.25562,
+    "lon": 17.86799
+   },
+   {
+    "name": "random 20",
+    "fixture": false,
+    "lat": 59.33349,
+    "lon": 18.05886
+   }
+  ],
+  "profiles": [
+   "stealth",
+   "aggressive",
+   "tactical",
+   "novice"
+  ],
+  "missions": [
+   "beacon",
+   "rescue",
+   "spire",
+   "hold",
+   "steal"
+  ],
+  "targets": {
+   "winRate": {
+    "novice": [
+     0.2,
+     0.4
+    ],
+    "aggressive": [
+     0.4,
+     0.6
+    ],
+    "stealth": [
+     0.6,
+     0.8
+    ],
+    "tactical": [
+     0.7,
+     0.9
+    ]
+   },
+   "medianMinutes": [
+    5,
+    10
+   ],
+   "stealthAlertsVsAggressive": 0.6,
+   "maxMissionMinutes": 15
+  }
+ },
+ "summary": {
+  "winRate": {
+   "novice": 0.998,
+   "aggressive": 0.9852,
+   "stealth": 0.9768,
+   "tactical": 0.982
+  },
+  "winPass": {
+   "novice": false,
+   "aggressive": false,
+   "stealth": false,
+   "tactical": false
+  },
+  "medianMinutes": 2.6983333333333333,
+  "medianPass": false,
+  "alertsStealth": 6.7536,
+  "alertsAggressive": 9.1176,
+  "stealthPass": false,
+  "byMission": {
+   "beacon": {
+    "novice": 0.998,
+    "aggressive": 0.986,
+    "stealth": 0.978,
+    "tactical": 0.982
+   },
+   "hold": {
+    "novice": 0.996,
+    "aggressive": 0.984,
+    "stealth": 0.976,
+    "tactical": 0.982
+   },
+   "rescue": {
+    "novice": 1,
+    "aggressive": 0.986,
+    "stealth": 0.974,
+    "tactical": 0.982
+   },
+   "spire": {
+    "novice": 0.998,
+    "aggressive": 0.986,
+    "stealth": 0.978,
+    "tactical": 0.982
+   },
+   "steal": {
+    "novice": 0.998,
+    "aggressive": 0.984,
+    "stealth": 0.978,
+    "tactical": 0.982
+   }
+  },
+  "outliers": [
+   {
+    "place": "city-block",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "park-water",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 1",
+    "issue": "too easy",
+    "detail": "even novice wins 95 %"
+   },
+   {
+    "place": "random 10",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 11",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 12",
+    "issue": "spawn/generation problem",
+    "detail": "20 level seeds failed: generation: no large walkable area"
+   },
+   {
+    "place": "random 13",
+    "issue": "spawn/generation problem",
+    "detail": "20 level seeds failed: generation: no large walkable area"
+   },
+   {
+    "place": "random 14",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 15",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 16",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 17",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 18",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 19",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 2",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 20",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 3",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 4",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 5",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 6",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 7",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 8",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "random 9",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "real-paris-eiffel",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "real-stockholm-gamla-stan",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "real-stockholm-sodermalm",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "real-us-suburb",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   },
+   {
+    "place": "suburb",
+    "issue": "too easy",
+    "detail": "even novice wins 100 %"
+   }
+  ],
+  "runs": 10000,
+  "errors": 40,
+  "timeouts": 137
+ }
+}

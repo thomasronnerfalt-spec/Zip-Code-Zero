@@ -7,5 +7,5 @@ npm run -s playtest:sweep -- $C --param aliens.drone.damage --range 1:3:0.5 --re
 npm run -s playtest:sweep -- $C --param aliens.hitChanceNear,aliens.hitChanceFar --range 1:1.8:0.2 --rel
 npm run -s playtest:sweep -- $C --param stealth.detectRate --range 1:2.6:0.4 --rel
 npm run -s playtest:sweep -- $C --param aliens.countMin,aliens.countMax --range 1:2:0.25 --rel
-npm run -s playtest:sweep -- $C --param aliens.drone.visionRange,aliens.brute.visionRange --range 1:1.6:0.15 --rel
+npm run -s playtest:sweep -- $C --param aliens.drone.hp,aliens.brute.hp --range 1:2.2:0.3 --rel
 echo SWEEPS DONE
