@@ -1,6 +1,6 @@
 // Weapon definitions. All names are fictional. Numbers are tuning – tweak freely.
 
-export type WeaponId = "longbow" | "breacher" | "hush";
+export type WeaponId = "longbow" | "rk7" | "breacher" | "hush";
 
 export interface WeaponDef {
   id: WeaponId;
@@ -22,6 +22,13 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     damage: 95, pellets: 1, spreadRad: 0.004, rangeM: 70,
     fireInterval: 1.25, magSize: 5, reloadSeconds: 2.6, noiseM: 45,
   },
+  rk7: {
+    // Brick's assault rifle (user request 2026-12-04): automatic, mid range – hold the trigger.
+    id: "rk7", name: "RK-7 Rowhouse rifle",
+    damage: 15, pellets: 1, spreadRad: 0.04, rangeM: 34,
+    fireInterval: 0.12, magSize: 30, reloadSeconds: 2.3, noiseM: 40,
+  },
+  // Brick's old shotgun – not issued any more, kept for a future pickup/loadout.
   breacher: {
     id: "breacher", name: "Breacher shotgun",
     damage: 14, pellets: 8, spreadRad: 0.13, rangeM: 16,

@@ -69,5 +69,5 @@ over roads/rail, 1.8 m over water, 1.2 m otherwise, with ramps at unclipped ends
   dumpsters/crates, bus stops from OSM nodes, fence segments from `barrier=fence|wall|hedge`.
 - Trees: OSM tree nodes, tree rows, and scatter in forests/parks/grass.
 - Spawns are placed on the largest connected walkable region: player on a road 12–45 m from an edge, objective on
-  open ground near the centre, extraction near the opposite edge (far by walking distance), 8–15 aliens ≥ 45 m from
+  open ground near the centre, extraction near the opposite edge (far by walking distance), 12–20 aliens (at least 8 on cramped maps; `tuning.aliens`) ≥ 45 m from
   the player, spread ≥ 12 m apart, biased toward the objective.

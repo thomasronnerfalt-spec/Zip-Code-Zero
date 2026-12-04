@@ -414,7 +414,7 @@ The design update above was re-sent on 2026-12-04 with three new sections (6c ar
 
 1. **M8 Batch testing** (+ tile IDs, style tags, Heavy → Assault, lower camera angle, bridges; terrain height data) – done.
 2. **G Graphics milestone** – done 2026-12-04 (chibi models approved and in play the same day). Sections 6c + 6d (palette, building details and roofs from the stored style tags, streets, post-processing, chibi squad + aliens with a lineup screenshot for review first). **Terrain height rendering goes here too** (the ground, roads and buildings get rebuilt anyway; the elevation data is ready from M8).
-3. **Gameplay additions (user request 2026-12-04)**
+3. **Gameplay additions (user request 2026-12-04)** – done 2026-12-04: 12–20 aliens per level, Brick carries the RK-7 Rowhouse rifle.
    - **More enemies:** raise the number of aliens per level (today 8–15) – tune with the batch/playtest data so levels stay winnable.
    - **Characters in scale with the buildings (user request 2026-12-04, overrides 6d's "~1.3× realistic scale"):** soldiers and aliens must not look oversized next to houses – a soldier ~1.8 m tall against 3.2 m storeys. Done together with the new chibi models in G (chibi proportions, real-world height; readability comes from outlines, colour and rings instead of size).
    - **Assault class gets an assault rifle:** Brick (Assault) swaps the Breacher shotgun for a fictional assault rifle (automatic, mid range); the charge ability stays. The new chibi Brick model in G already carries the rifle.

@@ -7,7 +7,7 @@ import { SOUNDS, type SoundDef, type SoundId } from "./manifest";
 import { MusicDirector, spatial, type MusicScene, type Threat } from "./mix";
 
 type P = { x: number; z: number };
-const WEAPON_SOUND: Record<SoldierId, SoundId> = { hawk: "wpn.longbow", brick: "wpn.breacher", ghost: "wpn.hush" };
+const WEAPON_SOUND: Record<SoldierId, SoundId> = { hawk: "wpn.longbow", brick: "wpn.rk7", ghost: "wpn.hush" };
 
 /**
  * Turns what happens in the game into sound: positional one-shots (muffled behind buildings), alien chatter and

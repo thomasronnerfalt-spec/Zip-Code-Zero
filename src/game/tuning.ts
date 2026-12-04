@@ -45,6 +45,9 @@ export const tuning = {
   },
   aliens: {
     dissolveSeconds: 0.9,
+    countMin: 12, // aliens per level (was 8–15 before the 2026-12-04 "more enemies" request) ...
+    countMax: 20, // ... small maps may get fewer, but never under countFloor
+    countFloor: 8,
     bruteShare: 0.3, // fraction of aliens that are brutes (the ones nearest the objective)
     repathSeconds: 0.8,
     pathBudgetPerFrame: 3, // max A* searches per frame for everyone

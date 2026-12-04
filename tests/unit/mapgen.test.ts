@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { generateLevel } from "../../src/mapgen/generate";
 import { BLOCK_MOVE, buildGrid } from "../../src/mapgen/grid";
+import { tuning } from "../../src/game/tuning";
 import { findPath, lineOfSight, walkableLine } from "../../src/mapgen/pathfind";
 import { fixtureNames, loadFixture } from "./fixtures";
 
@@ -19,10 +20,10 @@ describe.each(fixtureNames)("fixture %s", (name) => {
     expect(level.roads.length + level.buildings.length).toBeGreaterThan(0);
   });
 
-  it("places 8–15 aliens and all spawns are walkable and reachable", () => {
+  it("places countFloor–countMax aliens and all spawns are walkable and reachable", () => {
     const s = level.spawns;
-    expect(s.aliens.length).toBeGreaterThanOrEqual(8);
-    expect(s.aliens.length).toBeLessThanOrEqual(15);
+    expect(s.aliens.length).toBeGreaterThanOrEqual(tuning.aliens.countFloor);
+    expect(s.aliens.length).toBeLessThanOrEqual(tuning.aliens.countMax);
     for (const p of [s.player, s.objective, s.extraction, ...s.aliens]) {
       expect(grid.flagsAt(p[0], p[1]) & BLOCK_MOVE).toBe(0);
       expect(findPath(grid, s.player, p)).not.toBeNull();

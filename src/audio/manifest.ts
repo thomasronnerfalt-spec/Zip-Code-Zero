@@ -263,6 +263,10 @@ const squad = {
     noise(x, sr, { dur: 0.5, lp: 2600, lpEnd: 280, vol: 1, decay: 0.45 });
     tone(x, sr, { dur: 0.32, f0: 130, f1: 42, vol: 0.9, decay: 0.3 });
   }, 0.55) },
+  "wpn.rk7": { bus: "sfx", gain: 0.7, range: 100, synth: mono((x, sr) => {
+    noise(x, sr, { dur: 0.09, hp: 300, lp: 4200, lpEnd: 900, vol: 1, decay: 0.08 });
+    tone(x, sr, { dur: 0.07, f0: 220, f1: 70, vol: 0.8, decay: 0.065 });
+  }, 0.12) },
   "wpn.hush": { bus: "sfx", gain: 0.55, range: 25, synth: mono((x, sr) => {
     noise(x, sr, { dur: 0.08, hp: 1200, lp: 5000, vol: 0.8, decay: 0.07 });
     tone(x, sr, { dur: 0.05, f0: 420, f1: 190, vol: 0.4, decay: 0.05 });

@@ -60,7 +60,7 @@ Time stops. Then:
 - You only see aliens your squad has line of sight to. Lost sight of one? A faded silhouette marks where it was last seen for about 10 s. Hawk's hits **tag** aliens: they stay visible through walls for 10 s.
 - Alien vision cones (white = patrolling, yellow = suspicious, red = alert) are cut off by buildings. A bar over an alien's head fills while it is noticing you – faster when you are close, standing, moving, and in the middle of its cone. **Crouched behind a car, fence or crates you are invisible.**
 - **?** = suspicious: it investigates what it saw or heard. **!** = alert: it hunts and attacks, and calls aliens nearby (drones shriek far, brutes roar). If it loses you, it searches your last known position and then goes back to patrol.
-- Noise: walking upright (4 m), shots (pistol 4 m, shotgun 35 m, rifle 45 m), takedowns (6 m, Ghost silent), distractions (20 m), charges (55 m). Rings on the ground show how far your noise carried.
+- Noise: walking upright (4 m), shots (pistol 4 m, assault rifle 40 m – Brick fires automatically while you hold the button, sniper rifle 45 m), takedowns (6 m, Ghost silent), distractions (20 m), charges (55 m). Rings on the ground show how far your noise carried.
 - Drones are weak, patrol routes and shoot from range. Brutes guard the beacon area, are tough and smash you up close.
 - The badge at the top shows the overall status: HIDDEN, SUSPICIOUS or ALERT!
 

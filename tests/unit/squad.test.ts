@@ -68,7 +68,7 @@ describe("Squad", () => {
   it("spawns three soldiers with their own weapons", () => {
     const s = new Squad(openGrid(), [0, 0], 0, fixed);
     expect(s.members.map((m) => m.name)).toEqual(["Hawk", "Brick", "Ghost"]);
-    expect(s.members.map((m) => m.weapon.id)).toEqual(["longbow", "breacher", "hush"]);
+    expect(s.members.map((m) => m.weapon.id)).toEqual(["longbow", "rk7", "hush"]);
     expect(s.leader.name).toBe("Hawk");
   });
 

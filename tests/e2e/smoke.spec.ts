@@ -328,6 +328,8 @@ test("M8 bridges: walk up onto a raised deck; low camera angle; Brick is Assault
   await page.locator('[data-fixture="real-stockholm-sodermalm"]').click();
   await page.waitForFunction(() => window.__zcz.state === "playing", null, { timeout: 30_000 });
   await expect(page.locator(".squad").getByText("Assault").first()).toBeVisible();
+  await expect(page.locator(".squad").getByText("RK-7 Rowhouse rifle")).toBeVisible();
+  expect((await page.evaluate(() => window.__zcz.aliens!())).total).toBeGreaterThanOrEqual(8);
   const bridges = await page.evaluate(() => window.__zcz.bridges!());
   const high = bridges.sort((a, b) => b.deckM - a.deckM)[0]!;
   expect(high.deckM).toBeGreaterThan(1);

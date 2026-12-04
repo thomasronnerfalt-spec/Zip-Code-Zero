@@ -1,6 +1,7 @@
 import { BLOCK_MOVE, BRIDGE, ROAD, bfsDistance, clearanceMap, components, type Grid } from "./grid";
 import type { Rng } from "./rng";
 import type { Spawns, Vec2 } from "./types";
+import { tuning } from "../game/tuning";
 
 export class SpawnError extends Error {}
 
@@ -81,8 +82,9 @@ export function placeSpawns(g: Grid, rng: Rng): Spawns {
   }
   if (extraction < 0) throw new SpawnError("no extraction spot");
 
-  // --- aliens: 8–15, spread out, biased toward the objective ---
-  const count = 8 + Math.floor(rng() * 8);
+  // --- aliens: countMin–countMax (tuning.ts), spread out, biased toward the objective ---
+  const { countMin, countMax, countFloor } = tuning.aliens;
+  const count = countMin + Math.floor(rng() * (countMax - countMin + 1));
   const P = pos(player), O = pos(objective), X = pos(extraction);
   const cands: number[] = [];
   for (let i = 0; i < n * n; i += 2) {
@@ -91,7 +93,7 @@ export function placeSpawns(g: Grid, rng: Rng): Spawns {
     if (Math.hypot(p[0] - P[0], p[1] - P[1]) < 45 || Math.hypot(p[0] - X[0], p[1] - X[1]) < 15) continue;
     cands.push(i);
   }
-  if (cands.length < count) throw new SpawnError("not enough room for aliens");
+  if (cands.length < countFloor) throw new SpawnError("not enough room for aliens");
   const aliens: Vec2[] = [];
   for (let tries = 0; aliens.length < count && tries < 5000; tries++) {
     const p = pos(cands[Math.floor(rng() * cands.length)]!);
@@ -101,7 +103,7 @@ export function placeSpawns(g: Grid, rng: Rng): Spawns {
     if (aliens.some((a) => Math.hypot(a[0] - p[0], a[1] - p[1]) < minSep)) continue;
     aliens.push(p);
   }
-  if (aliens.length < 8) throw new SpawnError("could not place enough aliens");
+  if (aliens.length < countFloor) throw new SpawnError("could not place enough aliens");
 
   // sanity: everything walkable
   for (const p of [P, O, X, ...aliens]) if (g.flagsAt(p[0], p[1]) & BLOCK_MOVE) throw new SpawnError("spawn on blocked cell");
