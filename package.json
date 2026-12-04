@@ -11,7 +11,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "batch": "tsx scripts/batch.ts"
+    "batch": "tsx scripts/batch.ts",
+    "playtest": "tsx scripts/playtest.ts",
+    "playtest:sweep": "tsx scripts/playtest.ts"
   },
   "dependencies": {
     "n8ao": "^2.1.0",

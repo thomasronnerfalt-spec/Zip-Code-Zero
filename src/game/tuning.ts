@@ -135,6 +135,13 @@ export const tuning = {
     water: { bruteShare: 0.3, droneVision: 1.1, missions: ["spire", "rescue", "beacon"] },
     mixed: { bruteShare: 0.3, droneVision: 1.0, missions: ["beacon", "rescue", "spire", "hold", "steal"] },
   },
+  // Playtest bot balance targets (design update §6e) – the report shows pass/fail against these.
+  playtest: {
+    winRate: { novice: [0.2, 0.4], aggressive: [0.4, 0.6], stealth: [0.6, 0.8], tactical: [0.7, 0.9] },
+    medianMinutes: [5, 10], // game time per mission
+    stealthAlertsVsAggressive: 0.6, // Stealth runs should trigger at most this fraction of Aggressive's alerts
+    maxMissionMinutes: 15, // a bot run that takes longer counts as a timeout (fail)
+  },
   pause: {
     orderMaxQueue: 6, // waypoints per soldier (Shift+right-click adds one)
     orderReachM: 0.8, // a waypoint counts as reached this close

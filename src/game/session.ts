@@ -57,7 +57,7 @@ export class GameSession {
   private pending: GameEvent[] = [];
   private noises: Noise[] = [];
 
-  constructor(readonly level: Level, readonly grid: Grid, seed = level.meta.seed, missionType: MissionType = "beacon") {
+  constructor(readonly level: Level, readonly grid: Grid, readonly seed: number = level.meta.seed, missionType: MissionType = "beacon") {
     this.rng = mulberry32(seed * 7919 + 17);
     const sp = level.spawns.player, ob = level.spawns.objective;
     this.squad = new Squad(grid, sp, Math.atan2(ob[0] - sp[0], ob[1] - sp[1]), this.rng);

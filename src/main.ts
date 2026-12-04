@@ -11,6 +11,8 @@ import { Effects } from "./render/effects";
 import { OrderView } from "./render/orderView";
 import { MissionView } from "./render/missionView";
 import { MISSIONS, autoMission, isMissionType, type MissionType } from "./game/missions";
+import { SIM_DT, Sim, type Command } from "./sim/sim";
+import { ReplayPlayer, makeReplay, type Replay } from "./sim/replay";
 import { showEndScreen } from "./ui/endScreen";
 import { FEATURED, showStartScreen, type LocationChoice, type StartScreen } from "./ui/startScreen";
 import { showFlightStatus, type FlightStatus } from "./ui/flightStatus";
@@ -39,6 +41,9 @@ import { IdbCache } from "./platform/idbCache";
 type P = { x: number; z: number };
 type DebugInfo = {
   state: "start" | "loading" | "flying" | "playing" | "ended" | "error";
+  replay?: () => Replay | null;
+  replayState?: () => { tick: number; ticks: number; speed: number; done: boolean } | null;
+  startReplay?: (r: Replay) => void;
   fps: number;
   frames: number;
   level?: { name: string; stats: GenerateStats; drawCalls: number; triangles: number };
@@ -112,6 +117,13 @@ const fixtureNames = Object.keys(fixtureModules).map((p) => p.replace(/^.*\/(.*)
 let view: LevelView | null = null;
 let level: Level | null = null;
 let game: GameSession | null = null;
+/** The fixed-step simulation that owns `game` – every player action goes through sim.send(). */
+let sim: Sim | null = null;
+/** Watching a replay instead of playing (?replay=… or a dropped replay file). */
+let replayPlayer: ReplayPlayer | null = null;
+let pendingReplay: Replay | null = null;
+let replaySpeed = 1, replayAcc = 0;
+const send = (c: Command) => (sim && !replayPlayer ? sim.send(c) : false);
 let hud: Hud | null = null;
 let minimap: Minimap | null = null;
 let panel: SquadPanel | null = null;
@@ -128,7 +140,7 @@ let paused = false;
 let endIn = -1; // seconds until the end screen shows (lets the last effects play)
 /** What is on screen now – for Retry and the share link. */
 type TerrainRelief = Pick<Relief, "stepM" | "heights" | "reliefM">;
-let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number; mission: MissionType; relief?: TerrainRelief } | null = null;
+let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number; mission: MissionType; ref: Replay["level"]; relief?: TerrainRelief } | null = null;
 const world = new Group();
 const keys = new Set<string>();
 let firing = false;
@@ -180,8 +192,11 @@ debug.mission = () => game ? {
   time: +game.mission.time.toFixed(2), paused, result: game.mission.result, objective: game.mission.objective, extraction: game.mission.extraction,
 } : null;
 debug.clearAliens = () => game?.aliens.forEach((a) => { a.alive = false; a.deadFor = 99; });
-debug.orderMove = (i, x, z, append = false) => game?.squad.orderMove(i, { x, z }, append) ?? false;
-debug.orderTarget = (i, id) => game?.squad.orderTarget(i, id);
+debug.orderMove = (i, x, z, append = false) => send({ c: "orderMove", i, x, z, append });
+debug.orderTarget = (i, id) => { send({ c: "orderTarget", i, id }); };
+/** The current run as a replay (level + seeds + mission + command log). */
+debug.replay = () => sim && current ? makeReplay(sim, current.ref) : null;
+debug.replayState = () => replayPlayer ? { tick: replayPlayer.sim.tick, ticks: replayPlayer.replay.ticks, speed: replaySpeed, done: replayPlayer.done } : null;
 debug.placeSoldier = (i, x, z) => {
   const m = game?.squad.members[i];
   if (!m) return;
@@ -228,6 +243,8 @@ function clearSession() {
   cones = null;
   effects = null;
   game = null;
+  sim = null;
+  replayPlayer = null;
   debugAim = null;
 }
 
@@ -451,8 +468,10 @@ function loadFixture(name: string) {
 /** Generate + build the level (hidden, flat). Called while hovering so the hitch happens over a still view. */
 function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief?: TerrainRelief, mission?: MissionType) {
   const gen = generateLevel(data, { ...o, seed });
-  const type: MissionType = mission ?? (isMissionType(missionChoice) ? missionChoice : autoMission(gen.level));
-  current = { data, o, seed, mission: type, ...(relief ? { relief } : {}) };
+  const type: MissionType = pendingReplay?.mission ?? mission ?? (isMissionType(missionChoice) ? missionChoice : autoMission(gen.level));
+  const fixture = /^Fixture: (.*)$/.exec(o.name)?.[1];
+  const ref: Replay["level"] = fixture ? { fixture, seed } : { lat: o.lat, lon: o.lon, sizeM: o.sizeM, name: o.name, seed };
+  current = { data, o, seed, mission: type, ref, ...(relief ? { relief } : {}) };
   const terrain = relief ? makeTerrain(relief, gen.level.meta.sizeM, gen.level.spawns.player) : undefined;
   if (terrain) gen.level.terrain = terrain;
   console.info("[mapgen]", gen.stats.counts, gen.stats.timingsMs);
@@ -462,7 +481,16 @@ function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief
   level = gen.level;
   view = buildLevelView(level, gen.grid, stage.renderer);
   const ground = view.ground;
-  game = new GameSession(level, gen.grid, undefined, type);
+  if (pendingReplay) {
+    replayPlayer = new ReplayPlayer(level, gen.grid, pendingReplay);
+    sim = replayPlayer.sim;
+    pendingReplay = null;
+    replaySpeed = 1;
+    replayAcc = 0;
+  } else {
+    sim = new Sim(level, gen.grid, { mission: type });
+  }
+  game = sim.game;
   view.showBeacon(type === "beacon");
   missionView = new MissionView(game.mission, game.squad, ground);
   squadView = new SquadView(game.squad, gen.grid, ground);
@@ -506,7 +534,8 @@ function startPlaying() {
     return `G×${g.distractions[m.id]}` + (m.id === "brick" ? ` X×${g.charges}` : "");
   });
   const def = MISSIONS[g.mission.type];
-  hud.banner(def.name, def.briefing);
+  if (replayPlayer) hud.banner(`Replay: ${def.name}`, `${replayPlayer.replay.profile ? replayPlayer.replay.profile + " bot · " : ""}+/− speed · Space pause · Esc leave`);
+  else hud.banner(def.name, def.briefing);
   sound.attach(g);
   sound.setScene("game");
   if (!/^Fixture/.test(lv.meta.name)) history.replaceState(null, "", shareLink());
@@ -604,7 +633,8 @@ window.addEventListener("keydown", (e) => {
   if (!playing || !game) return;
   if (e.code === "Space") e.preventDefault();
   if (e.target instanceof HTMLInputElement) return;
-  if (e.code === "Tab") { e.preventDefault(); game.squad.cycle(e.shiftKey ? -1 : 1); return; }
+  if (replayPlayer) { replayKey(e); return; }
+  if (e.code === "Tab") { e.preventDefault(); send({ c: "cycle", dir: e.shiftKey ? -1 : 1 }); return; }
   keys.add(e.code);
   if (e.repeat) return;
   const sq = game.squad;
@@ -612,16 +642,16 @@ window.addEventListener("keydown", (e) => {
     case "KeyQ": stage.rig.rotate(-1); break;
     case "KeyE": if (!game.mission.interaction(sq)) stage.rig.rotate(1); break; // E = interact when possible
     case "Space": e.preventDefault(); setPaused(!paused); break;
-    case "Delete": case "Backspace": if (paused) sq.clearOrders(sq.active); break;
-    case "Digit1": sq.select(0); break;
-    case "Digit2": sq.select(1); break;
-    case "Digit3": sq.select(2); break;
-    case "KeyH": sq.toggleMode(); break;
-    case "KeyC": sq.toggleCrouch(); break;
-    case "KeyR": sq.reload(); break;
-    case "KeyF": game.takedown(); break;
-    case "KeyG": game.throwItem("distraction", aimPoint()); break;
-    case "KeyX": game.throwItem("charge", aimPoint()); break;
+    case "Delete": case "Backspace": if (paused) send({ c: "clearOrders", i: sq.active }); break;
+    case "Digit1": send({ c: "select", i: 0 }); break;
+    case "Digit2": send({ c: "select", i: 1 }); break;
+    case "Digit3": send({ c: "select", i: 2 }); break;
+    case "KeyH": send({ c: "mode" }); break;
+    case "KeyC": send({ c: "crouch" }); break;
+    case "KeyR": send({ c: "reload" }); break;
+    case "KeyF": send({ c: "takedown" }); break;
+    case "KeyG": send({ c: "throw", kind: "distraction", aim: aimPoint() }); break;
+    case "KeyX": send({ c: "throw", kind: "charge", aim: aimPoint() }); break;
     case "KeyV": conesOn = !conesOn; if (cones) cones.enabled = conesOn; break;
     case "Escape": toStart(); break;
   }
@@ -664,7 +694,7 @@ canvas.addEventListener("pointerup", (e) => {
     // A right-click that didn't drag = move order (tactical pause only).
     if (paused && dragging.button === 2 && dragging.moved < 6 && game) {
       const p = pickGround(e);
-      if (p && game.squad.orderMove(game.squad.active, p, e.shiftKey)) sound.ui("ui.order");
+      if (p && send({ c: "orderMove", i: game.squad.active, x: p.x, z: p.z, append: e.shiftKey })) sound.ui("ui.order");
     }
     dragging = null;
     canvas.style.cursor = "";
@@ -687,7 +717,7 @@ function pauseClick(e: PointerEvent) {
   const sq = game.squad;
   let best = 1.6, soldier = -1;
   sq.members.forEach((m, i) => { const d = Math.hypot(m.pos.x - p.x, m.pos.z - p.z); if (m.alive && d < best) { best = d; soldier = i; } });
-  if (soldier >= 0) { sq.select(soldier); return; }
+  if (soldier >= 0) { send({ c: "select", i: soldier }); return; }
   let alien = -1;
   best = 2.5;
   for (const a of game.aliens) {
@@ -697,7 +727,7 @@ function pauseClick(e: PointerEvent) {
     const d = Math.hypot(at.x - p.x, at.z - p.z);
     if (d < best) { best = d; alien = a.id; }
   }
-  if (alien >= 0) { sq.orderTarget(sq.active, sq.leader.targetId === alien ? null : alien); sound.ui("ui.order"); }
+  if (alien >= 0) { send({ c: "orderTarget", i: sq.active, id: sq.leader.targetId === alien ? null : alien }); sound.ui("ui.order"); }
 }
 canvas.addEventListener("pointercancel", () => { dragging = null; firing = false; canvas.style.cursor = ""; });
 canvas.addEventListener("pointerleave", () => { pointerOnCanvas = false; firing = false; });
@@ -740,6 +770,42 @@ function present(ev: GameEvent) {
   }
 }
 
+// ---------------------------------------------------------------- replays
+/** Watch a replay: load its level (fixture or real place), then re-simulate its command log. */
+async function startReplay(r: Replay) {
+  if (r?.version !== 1 || !r.level || !Array.isArray(r.commands)) { console.warn("not a replay file"); return; }
+  pendingReplay = r;
+  const L = r.level;
+  if ("fixture" in L) {
+    const mod = fixtureModules[`/fixtures/${L.fixture}.json`];
+    if (!mod) { console.warn("unknown fixture", L.fixture); pendingReplay = null; return; }
+    const m = await mod();
+    fly({ lat: m.default.meta.lat, lon: m.default.meta.lon, name: `Fixture: ${L.fixture}`, sizeM: 400 }, L.seed, "short", () => Promise.resolve(m.default), (m.default as { relief?: TerrainRelief }).relief);
+  } else {
+    fly({ lat: L.lat, lon: L.lon, name: L.name, sizeM: L.sizeM }, L.seed, "short");
+  }
+}
+debug.startReplay = (r) => { void startReplay(r); };
+
+function replayKey(e: KeyboardEvent) {
+  if (e.repeat) return;
+  switch (e.code) {
+    case "Space": e.preventDefault(); setPaused(!paused); break;
+    case "Equal": case "NumpadAdd": replaySpeed = Math.min(16, replaySpeed * 2); hud?.banner(`Replay ×${replaySpeed}`); break;
+    case "Minus": case "NumpadSubtract": replaySpeed = Math.max(0.25, replaySpeed / 2); hud?.banner(`Replay ×${replaySpeed}`); break;
+    case "KeyQ": stage.rig.rotate(-1); break;
+    case "KeyE": stage.rig.rotate(1); break;
+    case "KeyV": conesOn = !conesOn; if (cones) cones.enabled = conesOn; break;
+    case "Escape": toStart(); break;
+  }
+}
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const file = e.dataTransfer?.files?.[0];
+  if (file && /.json$/i.test(file.name)) file.text().then((t) => startReplay(JSON.parse(t) as Replay)).catch((err) => console.warn(err));
+});
+
 // ---------------------------------------------------------------- loop
 const raycaster = new Raycaster();
 const groundPlane = new Plane(new Vector3(0, 1, 0), -tuning.combat.muzzleHeight); // aim at chest height
@@ -767,17 +833,27 @@ function frame(now: number) {
     stage.rig.target.x += (r * Math.cos(yaw) - f * Math.sin(yaw)) * sp;
     stage.rig.target.z += (-r * Math.sin(yaw) - f * Math.cos(yaw)) * sp;
   }
-  if (running && game) {
-    const f = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
-    const r = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
-    const yaw = stage.rig.yawRad;
-    const events = game.update(dt, {
-      moveX: r * Math.cos(yaw) - f * Math.sin(yaw),
-      moveZ: -r * Math.sin(yaw) - f * Math.cos(yaw),
-      aim: dragging ? null : aimPoint(),
-      fire: (firing && !dragging) || !!debugAim,
-      interact: keys.has("KeyE"),
-    });
+  if (running && game && sim) {
+    let events;
+    if (replayPlayer) {
+      // replays: re-simulate the logged commands at the chosen speed
+      replayAcc = Math.min(replayAcc + dt * replaySpeed, SIM_DT * 4 * Math.max(1, replaySpeed));
+      events = [];
+      while (replayAcc >= SIM_DT && !replayPlayer.done) { replayAcc -= SIM_DT; events.push(...replayPlayer.step()); }
+    } else {
+      const f = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
+      const r = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+      const yaw = stage.rig.yawRad;
+      sim.send({
+        c: "input",
+        moveX: r * Math.cos(yaw) - f * Math.sin(yaw),
+        moveZ: -r * Math.sin(yaw) - f * Math.cos(yaw),
+        aim: dragging ? null : aimPoint(),
+        fire: (firing && !dragging) || !!debugAim,
+        interact: keys.has("KeyE"),
+      });
+      events = sim.advance(dt);
+    }
     for (const ev of events) { present(ev); sound.event(ev); }
     const L = game.squad.leader;
     stage.rig.target.set(L.pos.x, squadView ? squadView.stand.last(L) : 0, L.pos.z);
@@ -849,5 +925,9 @@ function updateMissionHud(g: GameSession) {
 
 requestAnimationFrame(frame);
 const linked = linkFromUrl();
-if (linked) fly(linked, linked.seed, "short");
+const replayUrl = new URLSearchParams(location.search).get("replay");
+if (replayUrl) {
+  showGlobe();
+  fetch(replayUrl).then((r) => r.json()).then((r: Replay) => startReplay(r)).catch((e) => console.warn("replay", e));
+} else if (linked) fly(linked, linked.seed, "short");
 else showGlobe();

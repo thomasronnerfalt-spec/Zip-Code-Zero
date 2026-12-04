@@ -175,3 +175,15 @@ Choices made while building the demo, and why. Newest at the bottom.
   - Counts: 542 hedges on the suburb fixture, 186 on the US suburb, none in the city cores.
 - **Start screen:** a Mission select (Auto + the five types). `?mission=` in the URL picks one, and share links now carry `mission=` so a friend gets the same mission. The minimap marks the pods, spire, position or device instead of always "BEACON".
 - **Breaking change for old links:** links without `mission=` now get the place's Auto mission instead of always the beacon. This is intended: the place shapes play.
+
+## P – deterministic headless sim + playtest bot (2026-12-04, overnight)
+- **Fixed timestep.** `src/sim/sim.ts` steps the existing pure `GameSession` at 60 Hz (max 4 steps per frame). The browser
+  and the bots drive the same `Sim`; all player actions go through a small `Command` union, so a command log + level ref
+  + seed is a complete replay. Gameplay code was not changed – only the frame loop in main.ts.
+- **Determinism proof:** `stateHash` (FNV over positions/hp/states, floats quantised to 0.001) – unit tests replay a
+  scripted run and a full bot run after a JSON round-trip and compare hash + tick count.
+- **Bots only use what a player sees** (`a.visible`, last-known silhouettes, the same detection numbers the cone UI
+  shows). Four profiles: stealth, aggressive, tactical, novice. They steer with the game's own A*.
+- **Runner:** `npm run playtest` (worker threads, one job per level seed). Report = static HTML with inline SVG,
+  no chart library. Replays open with `?replay=<url>` or by dropping the .json on the game.
+- **Sweeps never touch tuning.ts**: overrides are applied in the worker process only (`--set`, `--param/--range`).
