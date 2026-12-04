@@ -159,3 +159,25 @@ button.secondary { background: #fff; color: var(--ink); }
 .audio-panel[hidden] { display: none; }
 .hud-top { right: 62px !important; }
 .audio-panel .gfx-title { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(0,0,0,.12); font-weight: 700; font-size: 12px; }
+
+/* ---- M11: campaign ---- */
+.campaign-pick { margin: 0 0 14px; padding: 10px 12px; background: #eef6e8; border-radius: 12px; font: 600 14px system-ui, sans-serif; }
+.campaign-pick p { margin: 0 0 6px; }
+.campaign-pick .dirs { display: flex; gap: 6px; justify-content: center; }
+.campaign-btn { width: 100%; margin: 4px 0 8px; font-weight: 800; }
+.campaign .cmap { display: block; margin: 0 auto 8px; max-width: 80vw; height: auto; }
+.campaign .tile rect { fill: #e9e4d8; stroke: #fffaf0; stroke-width: 2; }
+.campaign .tile.freed rect { fill: #8fc27a; }
+.campaign .tile.open rect { fill: #f2d16b; }
+.campaign .tile.alien rect { fill: url(#hatch); }
+.campaign .hatch-bg { fill: #b79ae8; } .campaign .hatch-line { stroke: #8a4fff; stroke-width: 3; }
+.campaign .tile.go { cursor: pointer; } .campaign .tile.go:hover rect, .campaign .tile.go:focus rect { stroke: var(--ink); }
+.campaign .tile text { text-anchor: middle; font: 800 16px system-ui, sans-serif; fill: var(--ink); pointer-events: none; }
+.campaign .tile text.home { font-size: 20px; }
+.campaign .tile rect.here { fill: none; stroke: var(--accent); stroke-width: 3; }
+.campaign .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font: 600 13px system-ui, sans-serif; margin-bottom: 6px; }
+.campaign .legend span { display: inline-flex; align-items: center; gap: 5px; }
+.campaign .sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; background: #e9e4d8; }
+.campaign .sw.freed { background: #8fc27a; } .campaign .sw.open { background: #f2d16b; }
+.campaign .sw.alien { background: repeating-linear-gradient(45deg, #b79ae8 0 4px, #8a4fff 4px 6px); }
+.campaign .hint { font-size: 13px; opacity: 0.75; margin: 0 0 12px; }

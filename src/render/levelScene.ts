@@ -13,6 +13,7 @@ import { buildBridges } from "./bridges";
 import { buildBuildings, hash2 } from "./buildings";
 import { regionOf } from "../mapgen/region";
 import { buildStyleDecor } from "./styleDecor";
+import { makeBarrier } from "./barrier";
 import { BuildingFade } from "./fade";
 import { buildInfestation } from "./infestation";
 import { makeBeacon, makeExtraction } from "./models";
@@ -133,6 +134,10 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
   fade.setHeights(bv.tops);
   disposables.push(bv);
   for (const m of bv.meshes) group.add(m);
+  // M11: alien energy barrier around the level
+  const barrier = makeBarrier(level.meta.sizeM);
+  disposables.push(barrier);
+  group.add(barrier.mesh);
   // regional street details (render only)
   const decor = buildStyleDecor(level, grid, ground, bv.packs);
   disposables.push(decor);
@@ -289,6 +294,7 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
     },
     showBeacon(on) { beacon.group.visible = on; },
     update(t) {
+      barrier.update(t);
       beacon.update(t);
       extraction.update(t);
       infest.update(t);

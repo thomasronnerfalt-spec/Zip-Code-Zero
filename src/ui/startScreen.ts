@@ -11,6 +11,8 @@ export interface StartScreenHandlers {
   /** Mission picked in the panel: "auto" (fits the place) or a mission type. */
   mission: string;
   setMission(v: string): void;
+  /** M11: an ongoing campaign (home name + stats) – shows a button that opens the campaign map. */
+  campaign?: { label: string; open(): void };
 }
 
 export interface StartScreen {
@@ -59,6 +61,7 @@ export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): Star
           </select>
         </label>
       </div>
+      ${h.campaign ? `<button type="button" class="campaign-btn" data-campaign>${esc(h.campaign.label)}</button>` : ""}
       <p class="label">Or drop in at a glowing pin – or click anywhere on the globe:</p>
       <div class="featured">
         ${FEATURED.map((f, i) => `<button type="button" data-featured="${i}">${esc(f.label)}</button>`).join("")}
@@ -115,6 +118,7 @@ export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): Star
       const f = FEATURED[Number(b.dataset.featured)]!;
       h.play({ lat: f.lat, lon: f.lon, name: f.label, sizeM: sizeM() });
     }));
+  el.querySelector("[data-campaign]")?.addEventListener("click", () => h.campaign?.open());
   el.querySelectorAll<HTMLButtonElement>("[data-fixture]").forEach((b) =>
     b.addEventListener("click", () => h.playFixture(b.dataset.fixture!)));
 

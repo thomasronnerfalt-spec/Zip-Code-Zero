@@ -13,7 +13,10 @@ import { MissionView } from "./render/missionView";
 import { MISSIONS, autoMission, isMissionType, type MissionType } from "./game/missions";
 import { SIM_DT, Sim, type Command } from "./sim/sim";
 import { ReplayPlayer, makeReplay, type Replay } from "./sim/replay";
-import { showEndScreen } from "./ui/endScreen";
+import { showEndScreen, type EndCampaign } from "./ui/endScreen";
+import { loadCampaign, newCampaign, playable, recordWin, saveCampaign, unlock, unlockChoices, type CampaignState } from "./game/campaign";
+import { showCampaignMap } from "./ui/campaignMap";
+import { parseTileId, type WorldTile } from "./mapgen/worldTiles";
 import { FEATURED, showStartScreen, type LocationChoice, type StartScreen } from "./ui/startScreen";
 import { showFlightStatus, type FlightStatus } from "./ui/flightStatus";
 import { Earth } from "./render/earth";
@@ -50,6 +53,8 @@ type DebugInfo = {
   setCameraDistance?: (d: number) => void;
   teleport?: (x: number, z: number) => void;
   packSpot?: (id: string) => { x: number; z: number; count: number } | null;
+  campaign?: () => { state: CampaignState | null; tile: string | null; here: string | null; homeTile: WorldTile | null };
+  forceWin?: () => void;
   cameraYaw?: () => number;
   squad?: () => ReturnType<Squad["snapshot"]> | null;
   aliens?: () => {
@@ -137,6 +142,9 @@ let missionView: MissionView | null = null;
 /** Mission picked on the start screen or in the link (?mission=): "auto" = what fits the place. */
 let missionChoice: string = (() => { const m = new URLSearchParams(location.search).get("mission"); return isMissionType(m) ? m : "auto"; })();
 let closeEnd: (() => void) | null = null;
+/** M11: the campaign (localStorage) and the tile the current level counts for (null = free play). */
+let campaign: CampaignState | null = loadCampaign();
+let campaignTile: string | null = null;
 let paused = false;
 let endIn = -1; // seconds until the end screen shows (lets the last effects play)
 /** What is on screen now – for Retry and the share link. */
@@ -157,6 +165,14 @@ debug.teleport = (x, z) => {
   stage.rig.snapTo(new Vector3(x, 0, z));
 };
 debug.squad = () => game?.squad.snapshot() ?? null;
+debug.campaign = () => ({ state: campaign, tile: campaignTile, here: level?.meta.tileId ?? null, homeTile: campaign ? parseTileId(campaign.home) : null });
+/** Test hook: end the current mission as a win (the end screen follows like a real win). */
+debug.forceWin = () => {
+  const M = game?.mission as unknown as { phase: string; result: unknown; type: string; time: number } | undefined;
+  if (!M || !game) return;
+  M.phase = "success";
+  M.result = { type: M.type, success: true, timeSeconds: M.time, survived: game.squad.members.length, squadSize: game.squad.members.length, rescued: 0, stealthBonus: false };
+};
 /** A walkable spot next to the building cluster with the most buildings of a style pack (style screenshots). */
 debug.packSpot = (id) => {
   if (!game || !view || !level) return null;
@@ -360,7 +376,29 @@ function showGlobe() {
     playFixture: (n) => loadFixture(n),
     mission: missionChoice,
     setMission: (v) => { missionChoice = v; },
+    ...(campaign ? { campaign: { label: `Campaign: ${campaign.homeName} – ${campaign.freed.length} tile${campaign.freed.length === 1 ? "" : "s"} freed ▸ map`, open: openCampaignMap } } : {}),
   });
+}
+
+/** M11 campaign map (from the start screen or the end screen). */
+function openCampaignMap() {
+  if (!campaign) return;
+  closeEnd?.();
+  closeEnd = null;
+  showCampaignMap(ui, campaign, {
+    current: level?.meta.tileId,
+    play: (t) => playTile(t),
+    reset: () => { campaign = null; saveCampaign(null); toStart(); },
+    close: () => { if (!playing && mode !== "flight") toStart(); },
+  });
+}
+
+function playTile(t: WorldTile, dir?: string) {
+  if (!campaign) return;
+  const name = t.id === campaign.home ? campaign.homeName : `Near ${campaign.homeName}${dir ? ` (${dir})` : ""}`;
+  closeEnd?.();
+  closeEnd = null;
+  fly({ lat: t.lat, lon: t.lon, name, sizeM: 400 }, 1, "short");
 }
 
 /** Remove the level and everything that belongs to it. */
@@ -490,6 +528,12 @@ function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief
   const fixture = /^Fixture: (.*)$/.exec(o.name)?.[1];
   const ref: Replay["level"] = fixture ? { fixture, seed } : { lat: o.lat, lon: o.lon, sizeM: o.sizeM, name: o.name, seed };
   current = { data, o, seed, mission: type, ref, ...(relief ? { relief } : {}) };
+  // M11: real places belong to the campaign (the first one played becomes home); fixtures and replays never do
+  campaignTile = null;
+  if (!fixture && !pendingReplay && gen.level.meta.tileId) {
+    if (!campaign) { campaign = newCampaign(o.lat, o.lon, o.name); saveCampaign(campaign); }
+    if (playable(campaign, gen.level.meta.tileId)) campaignTile = gen.level.meta.tileId;
+  }
   const terrain = relief ? makeTerrain(relief, gen.level.meta.sizeM, gen.level.spawns.player) : undefined;
   if (terrain) gen.level.terrain = terrain;
   console.info("[mapgen]", gen.stats.counts, gen.stats.timingsMs);
@@ -626,9 +670,28 @@ function showEnd() {
   debug.state = "ended";
   hud?.setPrompt(null);
   const g = game;
+  let camp: EndCampaign | undefined;
+  const r = g.mission.result!;
+  if (r.success && campaign && campaignTile) {
+    const before = campaign, tile = campaignTile;
+    campaign = recordWin(campaign, tile, { rescued: r.rescued ?? 0, stealthBonus: !!r.stealthBonus });
+    saveCampaign(campaign);
+    const now = campaign;
+    camp = {
+      resources: now.resources, recruits: now.recruits, gained: now.resources - before.resources, recruit: now.recruits > before.recruits,
+      choices: unlockChoices(now, tile).map((x) => ({ dir: x.dir, status: x.status })),
+      free: (dir) => {
+        campaign = unlock(campaign!, tile, dir);
+        saveCampaign(campaign);
+        const t = unlockChoices(campaign, tile).find((x) => x.dir === dir)!.tile;
+        playTile(t, dir);
+      },
+      map: openCampaignMap,
+    };
+  }
   closeEnd = showEndScreen(ui, {
     ...g.mission.result!, kills: g.stats.kills, aliensTotal: g.aliens.length, takedowns: g.stats.takedowns, place: level.meta.name,
-  }, { retry, newLocation: toStart, link: shareLink });
+  }, { retry, newLocation: toStart, link: shareLink, ...(camp ? { campaign: camp } : {}) });
 }
 
 // ---------------------------------------------------------------- input

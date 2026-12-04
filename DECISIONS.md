@@ -206,3 +206,17 @@ Choices made while building the demo, and why. Newest at the bottom.
   are unchanged. Colliding decor would be a mapgen change – left for later.
 - Validated with screenshots of Gamla stan, Södermalm, Vasastan, Djursholm and Enskede (`docs/screenshots/style-packs/`,
   script `scripts/dev/style-shots.ts`).
+
+## M11 – neighbouring tiles & campaign map (2026-12-05, overnight)
+- **State** (`src/game/campaign.ts`, pure + unit tested) lives in localStorage (`zcz.campaign.v1`). The first real
+  place you play becomes home; fixtures and replays never count. A level counts for the campaign when its world
+  tile (M8 tile ids) is home or a neighbour you unlocked – everywhere else is free play, as before.
+- **Barrier:** the level edge is drawn as a translucent alien energy wall (render only; the grid border already
+  blocks movement). After a campaign win the end screen asks which neighbour (N/E/S/W) to bring down; that tile is
+  generated only when you fly there (centred on the tile, 400 m).
+- **Spread:** each win the invasion takes one more fogged tile next to the known area, nearest home first, ties by a
+  stable hash – deterministic, no RNG state.
+- **Rewards** are counters for now: +10 resources per freed tile (+2 replaying a freed one), +5 for the steal
+  stealth bonus, a recruit when ≥ 2 neighbours were rescued. Spending them is a later milestone.
+- Campaign map: 9 × 9 tiles around home, colour + icon + label legend (freed ✔, unlocked ▶, alien-held ✖ hatched,
+  fog), click a freed/unlocked tile to fly there; "New campaign…" resets.

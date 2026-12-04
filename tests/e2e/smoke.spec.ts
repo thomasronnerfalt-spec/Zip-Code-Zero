@@ -381,3 +381,34 @@ test("M10 missions: the picker starts each mission type with its own objects and
   expect(seen.steal).toMatch(/device/);
   expect(errors).toEqual([]);
 });
+
+test("M11 campaign: first real place becomes home, a win frees it and unlocks the chosen neighbour; map shows it", async ({ page }) => {
+  const errors = collectErrors(page);
+  const fixture = JSON.parse(readFileSync("fixtures/real-stockholm-sodermalm.json", "utf8"));
+  await page.route(/interpreter/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture) }));
+  await page.goto(`./?lat=${fixture.meta.lat}&lon=${fixture.meta.lon}&size=400&seed=2&mission=beacon&name=S%C3%B6dermalm`);
+  await page.waitForFunction(() => window.__zcz.state === "playing", null, { timeout: 30_000 });
+  const c0 = await page.evaluate(() => window.__zcz.campaign!());
+  expect(c0.state?.home).toBe(c0.here);
+  expect(c0.tile).toBe(c0.here);
+  await page.evaluate(() => window.__zcz.forceWin!());
+  await page.waitForFunction(() => window.__zcz.state === "ended", null, { timeout: 8000 });
+  await expect(page.locator(".campaign-pick")).toContainText("Tile freed");
+  await page.screenshot({ path: "test-results/screenshots/m11-end.png" });
+  const c1 = await page.evaluate(() => window.__zcz.campaign!());
+  expect(c1.state!.freed).toEqual([c0.here]);
+  // bring down the east barrier: the east tile is unlocked and we fly there (its map is not mocked here)
+  await page.locator("[data-dir=E]").click();
+  await page.waitForFunction(() => window.__zcz.state !== "ended", null, { timeout: 10_000 });
+  const c2 = await page.evaluate(() => window.__zcz.campaign!());
+  expect(c2.state!.open.length).toBe(1);
+  expect(c2.state!.open[0]).not.toBe(c0.here);
+  // the map from the start screen (campaign is kept in localStorage)
+  await page.goto("./");
+  await page.waitForFunction(() => window.__zcz.state === "start", null, { timeout: 15_000 });
+  await page.locator("[data-campaign]").click();
+  await expect(page.locator(".campaign .tile.freed")).toHaveCount(1);
+  await expect(page.locator(".campaign .tile.open")).toHaveCount(1);
+  await page.screenshot({ path: "test-results/screenshots/m11-map.png" });
+  expect(errors).toEqual([]);
+});

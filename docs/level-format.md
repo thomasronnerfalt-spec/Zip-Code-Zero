@@ -16,7 +16,7 @@ with `buildGrid(level)` – generation and rebuild produce identical grids (test
 ```ts
 type Level = {
   version: 1;
-  meta: { name; lat; lon; sizeM; seed; source: "OpenStreetMap"; generated /* ISO time */; tileId? /* world tile, e.g. "t41554_28129" */ };
+  meta: { name; lat; lon; sizeM; seed; source: "OpenStreetMap"; generated /* ISO time */; tileId? /* world tile, e.g. "t41554_28129" */; region? /* "nordic" – coarse lat/lon lookup, picks the style pack */ };
   buildings: { id; polygon: Ring; holes?: Ring[]; heightM; kind: "residential"|"commercial"|"industrial"|"school"|"church"|"other";
                style?: { roofShape?; roofColour?; roofMaterial?; colour?; material?; levels?; roofLevels?; type? } /* raw OSM style tags */ }[];
   roads:     { id; line: Vec2[]; widthM; kind: RoadKind; bridge?: { layer /* ≥1 */; deckM /* deck height, m */ } }[];
