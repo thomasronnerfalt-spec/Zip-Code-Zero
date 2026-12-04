@@ -1,9 +1,9 @@
 // M11: the level edge is an alien energy barrier – a translucent, slowly crawling wall around the playable square.
 // Render only (the grid border already blocks movement).
-import { AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial } from "three";
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial } from "three";
 import { PALETTE } from "./palette";
 
-export function makeBarrier(sizeM: number, heightM = 16): { mesh: Mesh; update(t: number): void; dispose(): void } {
+export function makeBarrier(sizeM: number, heightM = 22): { mesh: Mesh; update(t: number): void; dispose(): void } {
   const h = sizeM / 2 - 0.5;
   const corners = [[-h, -h], [h, -h], [h, h], [-h, h], [-h, -h]] as const;
   const pos: number[] = [], uv: number[] = [];
@@ -20,7 +20,7 @@ export function makeBarrier(sizeM: number, heightM = 16): { mesh: Mesh; update(t
   geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   const hex = (c: number) => `vec3(${((c >> 16) & 255) / 255}, ${((c >> 8) & 255) / 255}, ${(c & 255) / 255})`;
   const mat = new ShaderMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+    transparent: true, depthWrite: false, side: DoubleSide,
     uniforms: { uTime: { value: 0 } },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `uniform float uTime; varying vec2 vUv;
@@ -32,8 +32,8 @@ export function makeBarrier(sizeM: number, heightM = 16): { mesh: Mesh; update(t
         float scan = smoothstep(0.96, 1.0, fract(y * 2.0 - uTime * 0.25));
         float fadeTop = 1.0 - smoothstep(0.55, 1.0, y);
         vec3 col = mix(${hex(PALETTE.alienPurple)}, ${hex(PALETTE.acid)}, band * 0.5 + scan);
-        float a = (0.10 + cell * 0.35 + scan * 0.5 + 0.12 * band) * fadeTop;
-        gl_FragColor = vec4(col * a, a);
+        float a = (0.16 + cell * 0.4 + scan * 0.45 + 0.1 * band) * fadeTop;
+        gl_FragColor = vec4(col, a);
       }`,
   });
   const mesh = new Mesh(geo, mat);
