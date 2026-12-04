@@ -1,4 +1,5 @@
 import { areaKind, bridgeLayer, buildingHeight, buildingKind, buildingStyle, roadInfo, waterwayWidth } from "./classify";
+import { regionOf } from "./region";
 import { tileAt } from "./worldTiles";
 import { bufferSegments, clipPolyline, clipRingToSquare, openRing, pointInRing, polygonArea, ringArea, simplifyLine, simplifyRing } from "./geom";
 import { BRIDGE, Grid, ROAD, WATER } from "./grid";
@@ -171,7 +172,7 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
     version: 1,
     meta: {
       name: opts.name ?? `${opts.lat.toFixed(4)}, ${opts.lon.toFixed(4)}`,
-      lat: opts.lat, lon: opts.lon, sizeM, seed, source: "OpenStreetMap",
+      lat: opts.lat, lon: opts.lon, sizeM, seed, source: "OpenStreetMap", region: regionOf(opts.lat, opts.lon),
       generated: opts.generated ?? new Date().toISOString(),
       tileId: tileAt(opts.lat, opts.lon).id,
     },

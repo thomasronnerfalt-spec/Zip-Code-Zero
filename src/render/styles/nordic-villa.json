@@ -1,0 +1,16 @@
+{
+  "id": "nordic-villa",
+  "name": "Nordic villa",
+  "regions": ["nordic"],
+  "context": "villa",
+  "facades": ["#b5473a", "#a9443a", "#c0503f", "#d9b04a", "#e0bc5c", "#f2efe8", "#ece9e2", "#c9ccc9", "#d3d5d1"],
+  "trim": "#f9f7f2",
+  "facadeStyle": "wood",
+  "roofsFlat": ["#4a4446", "#3d3a3c"],
+  "roofsPitched": ["#6b2f2a", "#7a3a30", "#34312f", "#3f3a38"],
+  "roofsLandmark": ["#7fb5a0"],
+  "roofShape": "gabled",
+  "dormers": false,
+  "street": ["flagpoles", "mailboxes", "trampolines"],
+  "notes": "Detached 1–2 storey timber houses: falu red, mustard yellow, white and pale grey panels with white trim; gabled dark red/black tile roofs; hedges, picket fences, mailboxes, trampolines, flagpoles."
+}

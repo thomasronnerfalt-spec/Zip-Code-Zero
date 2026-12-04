@@ -73,6 +73,8 @@ export interface LevelMeta {
   generated: string;
   /** Stable id of the ~400 m world tile the centre lies in (see mapgen/worldTiles.ts). */
   tileId?: string;
+  /** Coarse region from lat/lon (mapgen/region.ts) – picks the regional style pack. */
+  region?: "nordic";
 }
 
 export interface Level {

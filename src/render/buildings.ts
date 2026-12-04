@@ -6,10 +6,13 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Building, BuildingKind, Ring } from "../mapgen/types";
 import type { BuildingFade } from "./fade";
 import { FACADES, PALETTE, ROOFS } from "./palette";
+import type { Region } from "../mapgen/region";
+import { isLandmark, pickPack, type StylePack } from "./styles";
 
 type Ground = (x: number, z: number) => number;
 
-/** Window styles (shader): 0 houses/flats, 1 shops/offices, 2 industrial strip, 3 church, 4 none. */
+/** Window styles (shader): 0 houses/flats, 1 shops/offices, 2 industrial strip, 3 church, 4 none,
+ *  5 plastered block with white frames (nordic-stone-city), 6 timber panels with white trim (nordic-villa). */
 const STYLE: Record<BuildingKind, number> = { residential: 0, commercial: 1, industrial: 2, school: 1, church: 3, other: 0 };
 const PITCHED_TAGS = new Set(["gabled", "hipped", "pyramidal", "half-hipped", "gambrel", "mansard", "saltbox", "side_hipped", "round"]);
 
@@ -23,6 +26,7 @@ export interface BuildingsView {
   meshes: (Mesh | LineSegments | InstancedMesh)[];
   /** Top of each building in world y (for the fade). */
   tops: number[];
+  packs: (StylePack | null)[];
   dispose(): void;
 }
 
@@ -31,10 +35,13 @@ export interface BuildingsView {
  * (gabled/hipped, from roof:shape or for small rectangular houses), flat roofs with rooftop boxes, chimneys.
  * Windows and the plinth are painted in the shader from a per-vertex `facade` attribute (no extra geometry).
  */
-export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground): BuildingsView {
+export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground, region?: Region): BuildingsView {
   const geoms: BufferGeometry[] = [], edges: BufferGeometry[] = [];
   const tops: number[] = [];
   const chimneys: Matrix4[] = [], boxes: Matrix4[] = [];
+  let dormerCount = 0;
+  /** Which pack each building got (the street decor uses it). */
+  const packs: (StylePack | null)[] = [];
   const wall = new Color(), roof = new Color(), tmp = new Color();
 
   buildings.forEach((b, i) => {
@@ -46,27 +53,40 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
 
     // colours: palette pick, nudged toward OSM building:colour / roof:colour when tagged
     const v = hash2(pts[0]![0], pts[0]![1]);
-    const facades = FACADES[b.kind];
-    wall.setHex(facades[Math.floor(v * facades.length)]!);
-    if (b.style?.colour && tryColor(tmp, b.style.colour)) wall.lerp(tmp, 0.45);
+    const area = Math.abs(ringArea(pts));
+    const pack = pickPack(region, b, area);
+    packs.push(pack);
+    if (pack) wall.setStyle(pack.facades[Math.floor(v * pack.facades.length)]!);
+    else { const facades = FACADES[b.kind]; wall.setHex(facades[Math.floor(v * facades.length)]!); }
+    // explicit OSM colour wins in a style pack (kept slightly soft so it still sits in the toy palette)
+    if (b.style?.colour && tryColor(tmp, b.style.colour)) wall.lerp(tmp, pack ? 0.85 : 0.45);
     wall.offsetHSL((v - 0.5) * 0.02, 0, (hash2(v, i) - 0.5) * 0.05);
 
     // roof shape
-    const area = Math.abs(ringArea(pts));
     const obb = orientedBox(pts);
     const rect = area / (obb.L * obb.W * 4) > 0.82;
     const tag = b.style?.roofShape;
     const small = b.heightM <= 13 && area < 320 && (b.kind === "residential" || b.kind === "other" || b.kind === "church" || b.kind === "school");
-    const pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : small && hash2(i, v) > 0.12);
-    const hipped = pitched && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && hash2(v, 7) < 0.35));
+    const villa = pack?.roofShape === "gabled";
+    const pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : villa ? obb.W < 9 : small && hash2(i, v) > 0.12);
+    const hipped = pitched && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && !villa && hash2(v, 7) < 0.35));
     const roofH = pitched ? Math.min(obb.W * (hipped ? 0.8 : 0.9), 5) : 0;
     const eave = Math.max(gAvg + 2.6, top - roofH * 0.7);
     const roofTop = eave + roofH;
 
-    const pal = b.kind === "church" ? ROOFS.church : pitched ? ROOFS.pitched : ROOFS.flat;
-    roof.setHex(pal[Math.floor(hash2(v, 3) * pal.length)]!);
-    if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(tmp, 0.4);
-    if (!pitched) roof.copy(wall).lerp(roof, 0.75);
+    if (pack) {
+      const pal = isLandmark(b) ? pack.roofsLandmark : pitched ? pack.roofsPitched : pack.roofsFlat;
+      roof.setStyle(pal[Math.floor(hash2(v, 3) * pal.length)]!);
+      if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(tmp, 0.85);
+      const hsl = { h: 0, s: 0, l: 0 };
+      roof.getHSL(hsl);
+      if (hsl.l < 0.2) roof.setHSL(hsl.h, hsl.s, 0.2); // tagged "black" stays a soft toy charcoal
+    } else {
+      const pal = b.kind === "church" ? ROOFS.church : pitched ? ROOFS.pitched : ROOFS.flat;
+      roof.setHex(pal[Math.floor(hash2(v, 3) * pal.length)]!);
+      if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(tmp, 0.4);
+      if (!pitched) roof.copy(wall).lerp(roof, 0.75);
+    }
 
     // walls (+ flat roof cap)
     const g = new ExtrudeGeometry(toShape(pts, b.holes), { depth: eave - bottom, bevelEnabled: false, curveSegments: 1 });
@@ -75,7 +95,7 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     const n = g.attributes.position!.count;
     const col = new Float32Array(n * 3), fac = new Float32Array(n * 4);
     const uv = g.attributes.uv!, pos = g.attributes.position!;
-    const style = b.heightM < 4.2 ? 4 : STYLE[b.kind];
+    const style = b.heightM < 4.2 ? 4 : pack && (b.kind === "residential" || b.kind === "other" || b.kind === "commercial") ? (pack.facadeStyle === "wood" ? 6 : 5) : STYLE[b.kind];
     for (const grp of g.groups) {
       const side = grp.materialIndex === 1;
       const c = side ? wall : roof;
@@ -100,6 +120,29 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
         const s = (hash2(v, 13) - 0.5) * obb.L;
         const cx = obb.cx + obb.ux * s + obb.vx * obb.W * 0.35, cz = obb.cz + obb.uz * s + obb.vz * obb.W * 0.35;
         chimneys.push(new Matrix4().compose(new Vector3(cx, roofTop - roofH * 0.2, cz), new Quaternion(), new Vector3(0.7, roofH * 0.6 + 1.2, 0.7)));
+      }
+    } else if (pack?.dormers && b.heightM > 9 && !isLandmark(b)) {
+      // sheet-metal roof with dormers: small boxes standing on the roof just inside each long-ish edge
+      const dc = roof.clone().offsetHSL(0, 0, 0.05);
+      const front = new Color(0xf7f4ec);
+      for (let e = 0; e < pts.length; e++) {
+        const a = pts[e]!, c2 = pts[(e + 1) % pts.length]!;
+        const len = Math.hypot(c2[0] - a[0], c2[1] - a[1]);
+        if (len < 9) continue;
+        const ux = (c2[0] - a[0]) / len, uz = (c2[1] - a[1]) / len;
+        const n = Math.floor((len - 3) / 6);
+        for (let k = 0; k < n; k++) {
+          const d = 3 + k * 6 + (len - 3 - n * 6) / 2;
+          // inward normal: test both sides
+          let nx = -uz, nz = ux;
+          const px = a[0] + ux * d, pz = a[1] + uz * d;
+          if (!inside(pts, px + nx * 1.2, pz + nz * 1.2)) { nx = -nx; nz = -nz; }
+          const x = px + nx * 0.9, z = pz + nz * 0.9;
+          if (!inside(pts, x, z) || hash2(x, z) < 0.2) continue;
+          parts.push(dormer(x, eave, z, Math.atan2(-uz, ux), -nx, -nz, dc, front));
+          dormerCount++;
+        }
+        if (dormerCount > 1500) break;
       }
     } else if (area > 250 && b.heightM > 6) {
       // a few rooftop units on big flat roofs
@@ -149,8 +192,27 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     disposables.push(geo, mat);
   };
   inst(chimneys, PALETTE.brick);
+
   inst(boxes, 0xc9ccd1);
-  return { meshes, tops, dispose: () => disposables.forEach((d) => d.dispose()) };
+  return { meshes, tops, packs, dispose: () => disposables.forEach((d) => d.dispose()) };
+}
+
+/** A small dormer on a flat sheet-metal roof: a roof-coloured box with a light window face toward the street. */
+function dormer(x: number, y: number, z: number, rot: number, ox: number, oz: number, c: Color, win: Color): BufferGeometry {
+  const g = new BoxGeometry(1.2, 0.9, 0.9).toNonIndexed();
+  g.rotateY(rot);
+  g.translate(x, y + 0.45, z);
+  const n = g.attributes.position!.count, nor = g.attributes.normal!;
+  const col = new Float32Array(n * 3);
+  for (let k = 0; k < n; k++) {
+    const face = nor.getX(k) * ox + nor.getZ(k) * oz > 0.7; // faces outward (toward the street)
+    const cc = face ? win : c;
+    col[k * 3] = cc.r; col[k * 3 + 1] = cc.g; col[k * 3 + 2] = cc.b;
+  }
+  g.setAttribute("color", new BufferAttribute(col, 3));
+  g.setAttribute("facade", new BufferAttribute(new Float32Array(n * 4).map((_, k) => (k % 4 === 3 ? -1 : 0)), 4));
+  g.deleteAttribute("uv");
+  return g;
 }
 
 /** Building material: windows + plinth from the `facade` attribute, chained with the per-building fade. */
@@ -161,13 +223,28 @@ function patchFacade(mat: MeshToonMaterial, fade: BuildingFade | null) {
       .replace("#include <common>", "#include <common>\nattribute vec4 facade;\nvarying vec4 vFacade;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFacade = facade;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec4 vFacade;\nconst vec3 WINDOW = vec3(${win.r.toFixed(3)}, ${win.g.toFixed(3)}, ${win.b.toFixed(3)});`)
+      .replace("#include <common>", `#include <common>\nvarying vec4 vFacade;\nconst vec3 WINDOW = vec3(${win.r.toFixed(3)}, ${win.g.toFixed(3)}, ${win.b.toFixed(3)});
+const vec3 TRIM = vec3(0.97, 0.96, 0.93);`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 if (vFacade.w > -0.5) {
   float u = vFacade.x, h = vFacade.y, eave = vFacade.z;
   int style = int(vFacade.w + 0.5);
   if (h < 0.6) diffuseColor.rgb *= 0.8; // plinth
   else if (h < 0.75) diffuseColor.rgb *= 0.92;
+  else if (style >= 5) {
+    // nordic packs: white window frames; villas also get vertical board lines
+    float fy = fract((h - 0.2) / 3.0);
+    float colW = style == 5 ? 2.8 : 3.4;
+    float fx = fract(u / colW);
+    if (style == 6) diffuseColor.rgb *= 0.95 + 0.05 * step(0.14, fract(u / 0.32));
+    bool w = style == 5 ? (fx > 0.33 && fx < 0.67 && fy > 0.3 && fy < 0.8) : (fx > 0.37 && fx < 0.63 && fy > 0.36 && fy < 0.76);
+    bool f = style == 5 ? (fx > 0.29 && fx < 0.71 && fy > 0.25 && fy < 0.85) : (fx > 0.33 && fx < 0.67 && fy > 0.31 && fy < 0.81);
+    if (h < eave - 0.6) {
+      if (w) diffuseColor.rgb = mix(WINDOW, diffuseColor.rgb, 0.12);
+      else if (f) diffuseColor.rgb = TRIM;
+    }
+    if (style == 6 && h > eave - 0.35) diffuseColor.rgb = TRIM; // eave trim board
+  }
   else if (style < 4) {
     float fy = fract((h - 0.2) / 3.2), fl = floor((h - 0.2) / 3.2);
     float colW = style == 1 ? 3.0 : style == 3 ? 4.0 : 2.6;

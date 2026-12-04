@@ -1,0 +1,50 @@
+// Regional style packs (docs/regional-style-packs.md): data files that re-skin the generated buildings and add a
+// few street details. A pack is picked per building from the region (coarse lookup from lat/lon) + building
+// context; explicit OSM colour tags still win. Places outside every pack keep the default palette (palette.ts).
+import type { Building } from "../../mapgen/types";
+import type { Region } from "../../mapgen/region";
+import stoneCity from "./nordic-stone-city.json";
+import villa from "./nordic-villa.json";
+
+export interface StylePack {
+  id: string;
+  name: string;
+  regions: Region[];
+  context: "city" | "villa";
+  facades: string[];
+  trim: string;
+  facadeStyle: "render" | "wood";
+  roofsFlat: string[];
+  roofsPitched: string[];
+  roofsLandmark: string[];
+  roofShape: "flat" | "gabled";
+  dormers: boolean;
+  street: string[];
+}
+
+export const STYLE_PACKS: StylePack[] = [stoneCity as StylePack, villa as StylePack];
+
+const HOUSE_TYPES = new Set(["house", "detached", "semidetached_house", "bungalow", "cabin", "farm", "farmhouse", "garage", "garages", "shed", "hut", "villa", "residential_house"]);
+const CITY_TYPES = new Set(["apartments", "commercial", "retail", "office", "civic", "public", "hotel", "church", "cathedral", "chapel", "school", "university", "terrace", "dormitory", "government", "train_station"]);
+
+/** The pack for one building, or null (default look). Explicit building=* types decide before size/kind. */
+export function pickPack(region: Region | undefined, b: Building, areaM2: number): StylePack | null {
+  if (!region) return null;
+  const packs = STYLE_PACKS.filter((p) => p.regions.includes(region));
+  if (!packs.length) return null;
+  const by = (c: StylePack["context"]) => packs.find((p) => p.context === c) ?? null;
+  const t = b.style?.type;
+  if (t && HOUSE_TYPES.has(t)) return by("villa");
+  if (t && CITY_TYPES.has(t)) return by("city");
+  if (b.kind === "industrial") return null;
+  const levels = b.style?.levels;
+  const low = levels !== undefined ? levels <= 2 : b.heightM <= 10;
+  if ((b.kind === "residential" || b.kind === "other") && low && areaM2 < 450) return by("villa");
+  return by("city");
+}
+
+/** Landmarks get the copper-green roof: churches, tagged copper roofs, and very tall city buildings. */
+export function isLandmark(b: Building): boolean {
+  const m = b.style?.roofMaterial;
+  return b.kind === "church" || m === "copper" || b.heightM >= 32;
+}

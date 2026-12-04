@@ -1,0 +1,39 @@
+// Screenshots of the regional style packs on real places (docs/regional-style-packs.md: "validate with Playwright
+// screenshots of 3–5 real locations"). OSM data comes from the on-disk Overpass cache (fetched politely once).
+// Usage: start `npx vite --port 5199`, then `npx tsx scripts/dev/style-shots.ts`.
+import { mkdirSync } from "node:fs";
+import { chromium } from "@playwright/test";
+import { loadOsm } from "../lib/places";
+
+const ONLY = process.argv[2];
+const PLACES_ALL = [
+  { name: "Gamla stan", lat: 59.3251, lon: 18.0706, fixture: "real-stockholm-gamla-stan", pack: "nordic-stone-city" },
+  { name: "Södermalm", lat: 59.3165, lon: 18.0718, fixture: "real-stockholm-sodermalm", pack: "nordic-stone-city" },
+  { name: "Vasastan", lat: 59.3435, lon: 18.0445, pack: "nordic-stone-city" },
+  { name: "Djursholm", lat: 59.3985, lon: 18.0866, pack: "nordic-villa" },
+  { name: "Enskede", lat: 59.2862, lon: 18.0745, pack: "nordic-villa" },
+];
+const PLACES = ONLY ? PLACES_ALL.filter((p) => p.name === ONLY) : PLACES_ALL;
+const out = "test-results/screenshots/style-packs";
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+for (const p of PLACES) {
+  const osm = await loadOsm(p, 400, ".cache", 15);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on("pageerror", (e) => console.log("pageerror", p.name, e.message));
+  await page.route(/interpreter/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(osm) }));
+  await page.goto(`http://localhost:5199/?lat=${p.lat}&lon=${p.lon}&size=400&seed=2&mission=beacon&name=${encodeURIComponent(p.name)}`);
+  await page.waitForFunction(() => (window as any).__zcz?.state === "playing", null, { timeout: 90_000 });
+  await page.waitForTimeout(3500); // let the mission banner fade
+  const spot = await page.evaluate((id) => { const z = (window as any).__zcz; const s = z.packSpot(id); if (s) z.teleport(s.x, s.z); return s; }, p.pack);
+  console.log(p.name, p.pack, spot);
+  await page.waitForTimeout(1200);
+  const file = p.name.toLowerCase().replace(/[^a-z]+/g, "-");
+  await page.screenshot({ path: `${out}/${file}.png` });
+  await page.evaluate(() => (window as any).__zcz.setCameraDistance(62));
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${out}/${file}-wide.png` });
+  console.log("shot", p.name);
+  await page.close();
+}
+await browser.close();

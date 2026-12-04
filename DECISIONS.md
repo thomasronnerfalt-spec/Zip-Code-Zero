@@ -187,3 +187,22 @@ Choices made while building the demo, and why. Newest at the bottom.
 - **Runner:** `npm run playtest` (worker threads, one job per level seed). Report = static HTML with inline SVG,
   no chart library. Replays open with `?replay=<url>` or by dropping the .json on the game.
 - **Sweeps never touch tuning.ts**: overrides are applied in the worker process only (`--set`, `--param/--range`).
+
+## Regional style packs: nordic-stone-city + nordic-villa (2026-12-04, overnight)
+- Packs are data files `src/render/styles/<id>.json` (palette, trim, roof rules, facade style, street details) –
+  a new region is a new JSON + an entry in `styles/index.ts`.
+- **Region** comes from a coarse lat/lon box lookup (`src/mapgen/region.ts`, stored as `level.meta.region`;
+  the renderer recomputes it for older cached levels). No geocoder or network call. Denmark is excluded (its own
+  `danish-brick` pack later). A wrong pick only changes the look.
+- **Context:** explicit `building=*` (house/detached/… → villa, apartments/commercial/church/… → stone city) wins;
+  otherwise residential/other buildings ≤ 2 levels (or ≤ 10 m) and < 450 m² are villas, the rest stone city.
+  Industrial keeps the default palette. **Explicit OSM colour tags win** (lerp 0.85 instead of 0.45); very dark
+  tagged roofs are lifted to a soft charcoal so they stay in the toy palette.
+- Villas are always gabled (hipped only when tagged); timber board lines + white window frames + eave trim in the
+  facade shader (style 6). City blocks: white frames (style 5), dark sheet-metal flat roofs with small dormers
+  (merged into the building mesh so they fade with it), copper-green on landmarks (churches, copper roofs, ≥ 32 m).
+- **Street details are render-only** (`styleDecor.ts`): mailboxes, flagpoles, trampolines behind houses; lamps on
+  wires across city streets, bike racks. They don't block movement or sight, so levels, the grid, bots and replays
+  are unchanged. Colliding decor would be a mapgen change – left for later.
+- Validated with screenshots of Gamla stan, Södermalm, Vasastan, Djursholm and Enskede (`docs/screenshots/style-packs/`,
+  script `scripts/dev/style-shots.ts`).

@@ -49,6 +49,7 @@ type DebugInfo = {
   level?: { name: string; stats: GenerateStats; drawCalls: number; triangles: number };
   setCameraDistance?: (d: number) => void;
   teleport?: (x: number, z: number) => void;
+  packSpot?: (id: string) => { x: number; z: number; count: number } | null;
   cameraYaw?: () => number;
   squad?: () => ReturnType<Squad["snapshot"]> | null;
   aliens?: () => {
@@ -156,6 +157,23 @@ debug.teleport = (x, z) => {
   stage.rig.snapTo(new Vector3(x, 0, z));
 };
 debug.squad = () => game?.squad.snapshot() ?? null;
+/** A walkable spot next to the building cluster with the most buildings of a style pack (style screenshots). */
+debug.packSpot = (id) => {
+  if (!game || !view || !level) return null;
+  const bs = level.buildings.map((b, i) => ({ b, i })).filter(({ i }) => view!.stylePacks[i] === id);
+  let best: { x: number; z: number } | null = null, bestN = -1;
+  for (const { b } of bs) {
+    const c = b.polygon[0]!;
+    const n = bs.filter(({ b: o }) => Math.hypot(o.polygon[0]![0] - c[0], o.polygon[0]![1] - c[1]) < 45).length;
+    if (n > bestN) { bestN = n; best = { x: c[0], z: c[1] }; }
+  }
+  if (!best) return null;
+  for (let r = 0; r < 40; r += 1) for (let k = 0; k < 12; k++) {
+    const x = best.x + Math.sin(k * 0.52) * r, z = best.z + Math.cos(k * 0.52) * r;
+    if (game.grid.walkableAt(x, z)) return { x, z, count: bs.length };
+  }
+  return null;
+};
 debug.damage = (i, hp) => game?.squad.damage(i, hp);
 debug.fireAt = (p) => { debugAim = p; };
 debug.stats = () => game?.stats ?? null;

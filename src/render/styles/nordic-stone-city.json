@@ -1,0 +1,16 @@
+{
+  "id": "nordic-stone-city",
+  "name": "Nordic stone city",
+  "regions": ["nordic"],
+  "context": "city",
+  "facades": ["#e2b86a", "#e8c27a", "#ecc9a8", "#e8b9a8", "#c9d8b8", "#d6e0c8", "#f1ebdc", "#eee2c8", "#e9d3a4"],
+  "trim": "#f7f4ec",
+  "facadeStyle": "render",
+  "roofsFlat": ["#3d4148", "#50555d", "#5d636b", "#45494f"],
+  "roofsPitched": ["#3d4148", "#50555d", "#5d636b"],
+  "roofsLandmark": ["#7fb5a0", "#86bba6"],
+  "roofShape": "flat",
+  "dormers": true,
+  "street": ["wireLamps", "bikeRacks"],
+  "notes": "5–7 storey plastered blocks: ochre, saffron, soft pink, pale green, off-white render with white window frames; black/grey sheet-metal roofs with dormers, copper-green on landmarks; bike racks and street lamps on wires."
+}

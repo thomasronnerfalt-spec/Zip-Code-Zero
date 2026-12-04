@@ -11,6 +11,8 @@ import type { Grid } from "../mapgen/grid";
 import type { AreaKind, Level, PropKind, Ring, Road, Vec2 } from "../mapgen/types";
 import { buildBridges } from "./bridges";
 import { buildBuildings, hash2 } from "./buildings";
+import { regionOf } from "../mapgen/region";
+import { buildStyleDecor } from "./styleDecor";
 import { BuildingFade } from "./fade";
 import { buildInfestation } from "./infestation";
 import { makeBeacon, makeExtraction } from "./models";
@@ -50,6 +52,8 @@ export interface LevelView {
   showBeacon(on: boolean): void;
   dispose(): void;
   stats: { drawCalls: number; triangles: number };
+  /** Regional style pack id per building (null = default look). */
+  stylePacks: (string | null)[];
 }
 
 const toShape = (outer: Ring, holes: Ring[] = []) => {
@@ -124,10 +128,15 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
 
   // ---- buildings ----
   const fade = new BuildingFade(grid, level.buildings.map(() => 0));
-  const bv = buildBuildings(level.buildings, fade, ground);
+  const region = level.meta.region ?? regionOf(level.meta.lat, level.meta.lon); // older cached levels lack meta.region
+  const bv = buildBuildings(level.buildings, fade, ground, region);
   fade.setHeights(bv.tops);
   disposables.push(bv);
   for (const m of bv.meshes) group.add(m);
+  // regional street details (render only)
+  const decor = buildStyleDecor(level, grid, ground, bv.packs);
+  disposables.push(decor);
+  group.add(decor.group);
 
   // ---- trees: three crown shapes ----
   if (level.trees.length) {
@@ -270,6 +279,7 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
   });
 
   return {
+    stylePacks: bv.packs.map((p) => p?.id ?? null),
     group, fade, outside, ground, glow: [beacon.group, ...infest.glow],
     stats: { drawCalls, triangles: Math.round(triangles) },
     setMission(progress, working, disabled) {
