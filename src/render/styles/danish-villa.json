@@ -1,0 +1,174 @@
+{
+  "id": "danish-villa",
+  "name": "Danish villa area",
+  "regions": [
+    "dk"
+  ],
+  "context": "villa",
+  "roofsLandmark": [
+    "#7fb5a0"
+  ],
+  "roofShape": "gabled",
+  "dormers": false,
+  "notes": "Parcelhuse: 1960s–70s single-storey yellow-brick houses with low black or red roofs; older red-brick 'murermestervillaer' with steep tile roofs; white functionalist houses; yellow-brick rækkehuse; beech hedges, flagpoles and trampolines.",
+  "facades": [
+    "#d9b77a",
+    "#e0c08a",
+    "#c9a46a",
+    "#e6cc96",
+    "#a4523d",
+    "#b5614a",
+    "#9a4b3a"
+  ],
+  "trim": "#f6f3ec",
+  "facadeStyle": "brick",
+  "roofsFlat": [
+    "#55585e",
+    "#4a4d52"
+  ],
+  "roofsPitched": [
+    "#a8553c",
+    "#b5603f",
+    "#9a4a34",
+    "#3e4148",
+    "#4a4d55",
+    "#55585e"
+  ],
+  "street": [
+    "flagpoles",
+    "trampolines"
+  ],
+  "eras": {
+    "parcelhus": {
+      "name": "Parcelhus",
+      "facades": [
+        "#d9b77a",
+        "#e0c08a",
+        "#c9a46a",
+        "#e6cc96",
+        "#b5614a"
+      ],
+      "roofs": [
+        "#3e4148",
+        "#4a4d55",
+        "#55585e",
+        "#a8553c"
+      ],
+      "roof": "low",
+      "eaveM": 3,
+      "pitch": 0.35,
+      "maxRoofM": 1.8,
+      "porch": false,
+      "facadeStyle": "brick"
+    },
+    "murermester": {
+      "name": "Murermestervilla",
+      "facades": [
+        "#a4523d",
+        "#b5614a",
+        "#9a4b3a"
+      ],
+      "roofs": [
+        "#a8553c",
+        "#b5603f",
+        "#9a4a34"
+      ],
+      "roof": "gabled",
+      "eaveM": 5.6,
+      "pitch": 0.75,
+      "maxRoofM": 3.8,
+      "porch": false,
+      "facadeStyle": "brick"
+    },
+    "funkis": {
+      "name": "Funkis",
+      "facades": [
+        "#f2efe8",
+        "#ece6da",
+        "#e8e2d4"
+      ],
+      "roofs": [
+        "#55585e",
+        "#4a4d52"
+      ],
+      "roof": "low",
+      "eaveM": 5.8,
+      "pitch": 0.15,
+      "maxRoofM": 0.8,
+      "porch": false,
+      "facadeStyle": "render"
+    },
+    "raekkehus": {
+      "name": "Rækkehus",
+      "facades": [
+        "#d9b77a",
+        "#e0c08a",
+        "#c9a46a",
+        "#e6cc96"
+      ],
+      "roofs": [
+        "#3e4148",
+        "#4a4d55",
+        "#55585e",
+        "#a8553c"
+      ],
+      "roof": "gabled",
+      "eaveM": 5.4,
+      "pitch": 0.45,
+      "maxRoofM": 2.6,
+      "porch": false,
+      "facadeStyle": "brick"
+    }
+  },
+  "eraMix": {
+    "tall": [
+      [
+        "murermester",
+        0.6
+      ],
+      [
+        "funkis",
+        0.4
+      ]
+    ],
+    "large": [
+      [
+        "parcelhus",
+        0.5
+      ],
+      [
+        "murermester",
+        0.35
+      ],
+      [
+        "funkis",
+        0.15
+      ]
+    ],
+    "mid": [
+      [
+        "parcelhus",
+        0.6
+      ],
+      [
+        "murermester",
+        0.3
+      ],
+      [
+        "funkis",
+        0.1
+      ]
+    ],
+    "small": [
+      [
+        "parcelhus",
+        0.7
+      ],
+      [
+        "murermester",
+        0.3
+      ]
+    ],
+    "row": "raekkehus"
+  }
+}

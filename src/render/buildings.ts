@@ -36,7 +36,7 @@ export interface BuildingsView {
  * (gabled/hipped, from roof:shape or for small rectangular houses), flat roofs with rooftop boxes, chimneys.
  * Windows and the plinth are painted in the shader from a per-vertex `facade` attribute (no extra geometry).
  */
-const FACADE_CODE: Record<import("./villaEra").FacadeKind, number> = { render: 5, wood: 6, brick: 7, siding: 8, stone: 9, shutters: 10, glass: 11 };
+const FACADE_CODE: Record<import("./villaEra").FacadeKind, number> = { render: 5, wood: 6, brick: 7, siding: 8, stone: 9, shutters: 10, glass: 11, altbau: 12, timber: 13 };
 
 export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground, region?: Region, fronts?: Map<number, [number, number]>): BuildingsView {
   const geoms: BufferGeometry[] = [], edges: BufferGeometry[] = [];
@@ -80,10 +80,12 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     const tag = b.style?.roofShape;
     const small = b.heightM <= 13 && area < 320 && (b.kind === "residential" || b.kind === "other" || b.kind === "church" || b.kind === "school");
     const villa = pack?.roofShape === "gabled";
-    const pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : look ? look.roof !== "flat" && obb.W < (look.roof === "hipped" || look.roof === "low" ? 14 : 9) : villa ? obb.W < 9 : small && hash2(i, v) > 0.12);
+    // Dutch canal houses: narrow, deep city buildings get a steep gable (ridge along the depth → gable to the street)
+    const canal = !!pack?.cityGables && !look && !tall && !isLandmark(b) && b.heightM <= 22 && obb.W <= 4.5 && obb.L >= obb.W * 1.3 && area / (obb.L * obb.W * 4) > 0.8;
+    const pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : look ? look.roof !== "flat" && obb.W < (look.roof === "hipped" || look.roof === "low" ? 14 : 9) : villa ? obb.W < 9 : canal || (small && hash2(i, v) > 0.12));
     const gambrel = pitched && (tag === "gambrel" || tag === "mansard" || (!tag && look?.roof === "gambrel" && obb.W >= 3.2));
-    const hipped = pitched && !gambrel && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && !villa && !look && hash2(v, 7) < 0.35) || (!tag && (look?.roof === "gambrel" || look?.roof === "hipped")));
-    const roofH = !pitched ? 0 : look ? Math.min(obb.W * look.pitch, look.maxRoofM) : Math.min(obb.W * (hipped ? 0.8 : 0.9), 5);
+    const hipped = pitched && !gambrel && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && !villa && !look && !canal && hash2(v, 7) < 0.35) || (!tag && (look?.roof === "gambrel" || look?.roof === "hipped")));
+    const roofH = !pitched ? 0 : look ? Math.min(obb.W * look.pitch, look.maxRoofM) : canal ? Math.min(obb.W * 1.7, 6.5) : Math.min(obb.W * (hipped ? 0.8 : 0.9), 5);
     const levels = b.style?.levels;
     const eave = look ? gAvg + (levels !== undefined ? Math.max(1, levels) * 2.8 + 0.4 : look.eaveM) : Math.max(gAvg + 2.6, top - roofH * 0.7);
     const roofTop = eave + roofH;
@@ -268,9 +270,17 @@ if (vFacade.w > -0.5) {
   }
   else if (style >= 5) {
     // style packs: white window frames; 6 vertical boards, 7 brick courses, 8 horizontal siding, 9 cut stone with
-    // iron balconies, 10 render with shutters
+    // iron balconies, 10 render with shutters, 12 Altbau render with cornices + window heads, 13 half-timbering
     float fy = fract((h - 0.2) / 3.0), fl = floor((h - 0.2) / 3.0), top = floor((eave - 0.8) / 3.0);
-    bool plain = style == 5 || style == 7 || style == 9 || style == 10;
+    bool plain = style == 5 || style == 7 || style == 9 || style == 10 || style == 12 || style == 13;
+    if (style == 12 && fl > 0.5 && fy < 0.06) diffuseColor.rgb *= 1.07; // cornice band per floor
+    if (style == 12 && fl < 0.5) diffuseColor.rgb *= 0.93; // darker ground floor (shops)
+    if (style == 13 && h > 0.75) {
+      // half-timbering: posts, a sill and a head rail per floor, braces in every third bay
+      float bay = fract(u / 0.9333), by = fract((h - 0.2) / 3.0);
+      bool beam = bay < 0.09 || by < 0.06 || abs(by - 0.92) < 0.04 || (mod(floor(u / 0.9333), 3.0) > 1.5 && abs(bay - by) < 0.06);
+      if (beam) diffuseColor.rgb = vec3(0.36, 0.25, 0.18);
+    }
     float colW = plain ? 2.8 : 3.4;
     float fx = fract(u / colW);
     if (style == 6) diffuseColor.rgb *= 0.95 + 0.05 * step(0.14, fract(u / 0.32));
@@ -286,6 +296,8 @@ if (vFacade.w > -0.5) {
     }
     bool w = plain ? (fx > 0.33 && fx < 0.67 && fy > 0.3 && fy < 0.8) : (fx > 0.37 && fx < 0.63 && fy > 0.36 && fy < 0.76);
     bool f = plain ? (fx > 0.29 && fx < 0.71 && fy > 0.25 && fy < 0.85) : (fx > 0.33 && fx < 0.67 && fy > 0.31 && fy < 0.81);
+    if (style == 12 && fx > 0.31 && fx < 0.69 && fy > 0.8 && fy < 0.88 && h < eave - 0.6) diffuseColor.rgb = TRIM; // window head
+    if (style == 13) { w = fx > 0.38 && fx < 0.62 && fy > 0.36 && fy < 0.72; f = false; }
     if (style == 9) { w = fx > 0.34 && fx < 0.66 && fy > 0.16 && fy < 0.84; f = fx > 0.3 && fx < 0.7 && fy > 0.12 && fy < 0.88; }
     bool shutter = style == 10 && fy > 0.3 && fy < 0.8 && ((fx > 0.16 && fx < 0.29) || (fx > 0.71 && fx < 0.84));
     bool balcony = style == 9 && fl > 0.5 && (abs(fl - 2.0) < 0.5 || abs(fl - top) < 0.5) && fy > 0.12 && fy < 0.3 && fract(u / 0.18) < 0.5;

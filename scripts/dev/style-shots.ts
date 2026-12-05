@@ -26,14 +26,22 @@ const PLACES_ALL = [
   { name: "Eixample", lat: 41.3917, lon: 2.1649, pack: "med-city" },
   { name: "Trastevere", lat: 41.8890, lon: 12.4700, pack: "med-city" },
   { name: "Marais", lat: 48.8590, lon: 2.3610, pack: "euro-city" },
-  { name: "Prenzlauer Berg", lat: 52.5390, lon: 13.4130, pack: "euro-city" },
+  { name: "Prenzlauer Berg", lat: 52.5390, lon: 13.4130, pack: "german-city" },
+  { name: "Norrebro", lat: 55.6930, lon: 12.5530, pack: "danish-city" },
+  { name: "Gentofte", lat: 55.7480, lon: 12.5500, pack: "danish-villa" },
+  { name: "Jordaan", lat: 52.3740, lon: 4.8820, pack: "dutch-city" },
+  { name: "Utrecht", lat: 52.0910, lon: 5.1200, pack: "dutch-city" },
+  { name: "Amstelveen", lat: 52.3000, lon: 4.8600, pack: "dutch-villa" },
+  { name: "Schwabing", lat: 48.1590, lon: 11.5800, pack: "german-city" },
+  { name: "Kleinmachnow", lat: 52.4060, lon: 13.2280, pack: "german-villa" },
 ];
 const PLACES = ONLY ? PLACES_ALL.filter((p) => ONLY.split(",").includes(p.name)) : PLACES_ALL;
 const out = "test-results/screenshots/style-packs";
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 for (const p of PLACES) {
-  const osm = await loadOsm(p, 400, ".cache", 15);
+  let osm;
+  try { osm = await loadOsm(p, 400, ".cache", 15); } catch (e) { console.log("skip", p.name, (e as Error).message.slice(0, 80)); continue; }
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on("pageerror", (e) => console.log("pageerror", p.name, e.message));
   await page.route(/interpreter/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(osm) }));

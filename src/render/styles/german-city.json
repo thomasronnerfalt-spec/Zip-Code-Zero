@@ -1,0 +1,16 @@
+{
+  "id": "german-city",
+  "name": "German city (Altbau)",
+  "regions": ["de"],
+  "context": "city",
+  "facades": ["#e9dcc0", "#e6cfa8", "#d9c7a8", "#efe4d0", "#d8cbb4", "#e8d0b8", "#cfd2c4", "#e2c9a2", "#d6d0c6"],
+  "trim": "#f6f2e8",
+  "facadeStyle": "altbau",
+  "roofsFlat": ["#6b6f75", "#7a7e84", "#a8553c"],
+  "roofsPitched": ["#a8553c", "#b5603f", "#5d636b"],
+  "roofsLandmark": ["#7fb5a0", "#86bba6"],
+  "roofShape": "flat",
+  "dormers": true,
+  "street": ["bikeRacks", "bollards"],
+  "notes": "Gründerzeit Altbau around courtyards: 4–5 storeys of pastel render (sand, cream, pale yellow, sage, grey) with a cornice band per floor and light window heads, a darker shop floor, red tile or grey roofs with dormers."
+}

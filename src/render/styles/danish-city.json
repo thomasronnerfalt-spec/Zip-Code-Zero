@@ -1,0 +1,16 @@
+{
+  "id": "danish-city",
+  "name": "Danish city",
+  "regions": ["dk"],
+  "context": "city",
+  "facades": ["#a4523d", "#b5614a", "#9a4b3a", "#d9b77a", "#e3c48c", "#e2b86a", "#ecc9a8", "#efe6d6"],
+  "trim": "#f7f4ec",
+  "facadeStyle": "brick",
+  "roofsFlat": ["#a8553c", "#6b6f75", "#b5603f", "#5d636b"],
+  "roofsPitched": ["#a8553c", "#b5603f", "#9a4a34"],
+  "roofsLandmark": ["#7fb5a0", "#86bba6"],
+  "roofShape": "flat",
+  "dormers": true,
+  "street": ["bikeRacks"],
+  "notes": "Copenhagen/Aarhus: 4–6 storey blocks in red and yellow brick or ochre render, white windows, red tile or grey roofs with dormers, copper-green spires; bikes everywhere."
+}

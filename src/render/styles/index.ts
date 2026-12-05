@@ -12,6 +12,12 @@ import usDowntown from "./us-downtown.json";
 import ukCity from "./uk-city.json";
 import medCity from "./med-city.json";
 import euroCity from "./euro-city.json";
+import danishCity from "./danish-city.json";
+import danishVilla from "./danish-villa.json";
+import dutchCity from "./dutch-city.json";
+import dutchVilla from "./dutch-villa.json";
+import germanCity from "./german-city.json";
+import germanVilla from "./german-villa.json";
 
 export interface StylePack {
   id: string;
@@ -31,10 +37,12 @@ export interface StylePack {
   eras?: Record<string, import("../villaEra").EraLook>;
   eraMix?: import("../villaEra").EraMix;
   /** City packs: a separate look for high-rises (US downtown glass towers). */
+  /** City packs: narrow city buildings get a steep street-facing gable (Dutch canal houses). */
+  cityGables?: boolean;
   tall?: { minHeightM: number; facades: string[]; facadeStyle: import("../villaEra").FacadeKind; roofs: string[] };
 }
 
-export const STYLE_PACKS: StylePack[] = [stoneCity, villa, usSuburb, ukTerrace, mediterranean, usDowntown, ukCity, medCity, euroCity] as unknown as StylePack[];
+export const STYLE_PACKS: StylePack[] = [stoneCity, villa, usSuburb, ukTerrace, mediterranean, usDowntown, ukCity, medCity, euroCity, danishCity, danishVilla, dutchCity, dutchVilla, germanCity, germanVilla] as unknown as StylePack[];
 
 const HOUSE_TYPES = new Set(["house", "detached", "semidetached_house", "bungalow", "cabin", "farm", "farmhouse", "garage", "garages", "shed", "hut", "villa", "residential_house"]);
 const CITY_TYPES = new Set(["apartments", "commercial", "retail", "office", "civic", "public", "hotel", "church", "cathedral", "chapel", "school", "university", "terrace", "dormitory", "government", "train_station"]);

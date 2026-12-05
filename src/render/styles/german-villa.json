@@ -1,0 +1,209 @@
+{
+  "id": "german-villa",
+  "name": "German suburb",
+  "regions": [
+    "de"
+  ],
+  "context": "villa",
+  "roofsLandmark": [
+    "#7fb5a0"
+  ],
+  "roofShape": "gabled",
+  "dormers": false,
+  "notes": "Einfamilienhäuser: white or cream render with steep red or anthracite tile roofs; cubic two-storey Stadtvillen with hipped roofs; small 1950s Siedlungshäuser; half-timbered houses in old villages; Reihenhäuser; garden fences and hedges.",
+  "facades": [
+    "#f2efe8",
+    "#efe6d2",
+    "#e9dcc0",
+    "#e6e1d6",
+    "#f0e4c8"
+  ],
+  "trim": "#f6f3ec",
+  "facadeStyle": "render",
+  "roofsFlat": [
+    "#55585e",
+    "#4a4d52"
+  ],
+  "roofsPitched": [
+    "#a8553c",
+    "#b5603f",
+    "#9a4a34",
+    "#4a4d55",
+    "#3e4148"
+  ],
+  "street": [
+    "trampolines"
+  ],
+  "eras": {
+    "efh": {
+      "name": "Einfamilienhaus",
+      "facades": [
+        "#f2efe8",
+        "#efe6d2",
+        "#e9dcc0",
+        "#e6e1d6",
+        "#f0e4c8"
+      ],
+      "roofs": [
+        "#a8553c",
+        "#b5603f",
+        "#9a4a34",
+        "#4a4d55",
+        "#3e4148"
+      ],
+      "roof": "gabled",
+      "eaveM": 5.4,
+      "pitch": 0.85,
+      "maxRoofM": 4.2,
+      "porch": false,
+      "facadeStyle": "render"
+    },
+    "stadtvilla": {
+      "name": "Stadtvilla",
+      "facades": [
+        "#f2efe8",
+        "#efe6d2",
+        "#e9dcc0",
+        "#e6e1d6",
+        "#f0e4c8",
+        "#d8cbb4"
+      ],
+      "roofs": [
+        "#4a4d55",
+        "#3e4148",
+        "#a8553c"
+      ],
+      "roof": "hipped",
+      "eaveM": 5.8,
+      "pitch": 0.45,
+      "maxRoofM": 2.4,
+      "porch": false,
+      "facadeStyle": "render"
+    },
+    "siedlung": {
+      "name": "Siedlungshaus",
+      "facades": [
+        "#efe6d2",
+        "#e9dcc0",
+        "#e6cfa8",
+        "#d8cbb4"
+      ],
+      "roofs": [
+        "#a8553c",
+        "#b5603f",
+        "#9a4a34"
+      ],
+      "roof": "gabled",
+      "eaveM": 3,
+      "pitch": 1,
+      "maxRoofM": 4.2,
+      "porch": false,
+      "facadeStyle": "render"
+    },
+    "fachwerk": {
+      "name": "Fachwerkhaus",
+      "facades": [
+        "#f2ede2",
+        "#efe6d2",
+        "#ecdcc0"
+      ],
+      "roofs": [
+        "#a8553c",
+        "#b5603f",
+        "#9a4a34"
+      ],
+      "roof": "gabled",
+      "eaveM": 5.6,
+      "pitch": 0.95,
+      "maxRoofM": 4.6,
+      "porch": false,
+      "facadeStyle": "timber"
+    },
+    "reihenhaus": {
+      "name": "Reihenhaus",
+      "facades": [
+        "#f2efe8",
+        "#efe6d2",
+        "#e9dcc0",
+        "#e6e1d6",
+        "#f0e4c8",
+        "#c9a27a"
+      ],
+      "roofs": [
+        "#a8553c",
+        "#b5603f",
+        "#9a4a34",
+        "#4a4d55"
+      ],
+      "roof": "gabled",
+      "eaveM": 5.6,
+      "pitch": 0.7,
+      "maxRoofM": 3.4,
+      "porch": false,
+      "facadeStyle": "render"
+    }
+  },
+  "eraMix": {
+    "tall": [
+      [
+        "efh",
+        0.45
+      ],
+      [
+        "stadtvilla",
+        0.4
+      ],
+      [
+        "fachwerk",
+        0.15
+      ]
+    ],
+    "large": [
+      [
+        "efh",
+        0.45
+      ],
+      [
+        "stadtvilla",
+        0.35
+      ],
+      [
+        "fachwerk",
+        0.2
+      ]
+    ],
+    "mid": [
+      [
+        "efh",
+        0.55
+      ],
+      [
+        "siedlung",
+        0.2
+      ],
+      [
+        "fachwerk",
+        0.15
+      ],
+      [
+        "stadtvilla",
+        0.1
+      ]
+    ],
+    "small": [
+      [
+        "siedlung",
+        0.55
+      ],
+      [
+        "efh",
+        0.3
+      ],
+      [
+        "fachwerk",
+        0.15
+      ]
+    ],
+    "row": "reihenhaus"
+  }
+}

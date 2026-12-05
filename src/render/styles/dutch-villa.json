@@ -1,0 +1,180 @@
+{
+  "id": "dutch-villa",
+  "name": "Dutch suburb",
+  "regions": [
+    "nl"
+  ],
+  "context": "villa",
+  "roofsLandmark": [
+    "#7fb5a0"
+  ],
+  "roofShape": "gabled",
+  "dormers": false,
+  "notes": "Rijtjeshuizen: long rows of brick terraced houses with steep dark tile roofs; twee-onder-een-kap semis; larger detached brick villas; light new-build rows; low hedges, wooden garden screens, red brick pavers on the street.",
+  "facades": [
+    "#8a4a36",
+    "#7a3f2e",
+    "#9a5a42",
+    "#a86048",
+    "#b5694f"
+  ],
+  "trim": "#f6f3ec",
+  "facadeStyle": "brick",
+  "roofsFlat": [
+    "#55585e",
+    "#4a4d52"
+  ],
+  "roofsPitched": [
+    "#3e4148",
+    "#4a4d55",
+    "#55585e",
+    "#7a4a3a"
+  ],
+  "street": [
+    "trampolines"
+  ],
+  "eras": {
+    "rijtjes": {
+      "name": "Rijtjeshuis",
+      "facades": [
+        "#8a4a36",
+        "#7a3f2e",
+        "#9a5a42",
+        "#a86048",
+        "#b5694f"
+      ],
+      "roofs": [
+        "#3e4148",
+        "#4a4d55",
+        "#55585e",
+        "#7a4a3a"
+      ],
+      "roof": "gabled",
+      "eaveM": 5.6,
+      "pitch": 0.8,
+      "maxRoofM": 4,
+      "porch": false,
+      "facadeStyle": "brick"
+    },
+    "twee": {
+      "name": "Twee-onder-een-kap",
+      "facades": [
+        "#8a4a36",
+        "#7a3f2e",
+        "#9a5a42",
+        "#a86048",
+        "#b5694f"
+      ],
+      "roofs": [
+        "#3e4148",
+        "#4a4d55",
+        "#55585e",
+        "#7a4a3a",
+        "#a8553c"
+      ],
+      "roof": "gabled",
+      "eaveM": 5.6,
+      "pitch": 0.85,
+      "maxRoofM": 4.2,
+      "porch": false,
+      "facadeStyle": "brick"
+    },
+    "vrijstaand": {
+      "name": "Vrijstaande villa",
+      "facades": [
+        "#8a4a36",
+        "#7a3f2e",
+        "#9a5a42",
+        "#a86048",
+        "#b5694f",
+        "#efe6d2"
+      ],
+      "roofs": [
+        "#3e4148",
+        "#7a4a3a",
+        "#a8553c"
+      ],
+      "roof": "hipped",
+      "eaveM": 5.6,
+      "pitch": 0.8,
+      "maxRoofM": 3.8,
+      "porch": false,
+      "facadeStyle": "brick"
+    },
+    "nieuwbouw": {
+      "name": "Nieuwbouw",
+      "facades": [
+        "#c9a27a",
+        "#b88a5f",
+        "#d6cfc0",
+        "#a86048"
+      ],
+      "roofs": [
+        "#3e4148",
+        "#4a4d55",
+        "#55585e"
+      ],
+      "roof": "gabled",
+      "eaveM": 5.8,
+      "pitch": 0.7,
+      "maxRoofM": 3.6,
+      "porch": false,
+      "facadeStyle": "brick"
+    }
+  },
+  "eraMix": {
+    "tall": [
+      [
+        "twee",
+        0.5
+      ],
+      [
+        "vrijstaand",
+        0.3
+      ],
+      [
+        "nieuwbouw",
+        0.2
+      ]
+    ],
+    "large": [
+      [
+        "vrijstaand",
+        0.55
+      ],
+      [
+        "twee",
+        0.3
+      ],
+      [
+        "nieuwbouw",
+        0.15
+      ]
+    ],
+    "mid": [
+      [
+        "twee",
+        0.5
+      ],
+      [
+        "nieuwbouw",
+        0.3
+      ],
+      [
+        "vrijstaand",
+        0.2
+      ]
+    ],
+    "small": [
+      [
+        "twee",
+        0.5
+      ],
+      [
+        "nieuwbouw",
+        0.5
+      ]
+    ],
+    "row": "rijtjes"
+  }
+}

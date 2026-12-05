@@ -40,6 +40,12 @@ export const PLOT_STYLES: Record<Region | "default", PlotStyle> = {
   uk: { street: [["wall", 0.5], ["hedge", 0.38], ["open", 0.12]], side: [["fence", 0.65], ["hedge", 0.35]], sideGap: 0.4 },
   // Mediterranean: rendered walls all round, the odd railing
   med: { street: [["wall", 0.85], ["fence", 0.1], ["open", 0.05]], side: [["wall", 0.8], ["hedge", 0.2]], sideGap: 0.45 },
+  // Denmark: beech/privet hedges almost everywhere
+  dk: { street: [["hedge", 0.7], ["open", 0.2], ["fence", 0.1]], side: [["hedge", 0.7], ["fence", 0.3]], sideGap: 0.4 },
+  // Netherlands: low hedges or open front gardens, wooden "schuttingen" between back gardens
+  nl: { street: [["hedge", 0.5], ["open", 0.3], ["fence", 0.2]], side: [["fence", 0.55], ["hedge", 0.45]], sideGap: 0.4 },
+  // Germany/Austria: garden fences or hedges to the street, hedges and fences between neighbours
+  de: { street: [["fence", 0.45], ["hedge", 0.4], ["open", 0.15]], side: [["hedge", 0.5], ["fence", 0.5]], sideGap: 0.4 },
   // continental Europe and elsewhere: unchanged from before regions existed (same mix as nordic), so those levels
   // and replays stay the same
   eu: { street: [["hedge", 0.55], ["fence", 0.3], ["open", 0.15]], side: [["hedge", 0.5], ["fence", 0.5]], sideGap: 0.4 },

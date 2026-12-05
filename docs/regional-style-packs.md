@@ -52,6 +52,11 @@ Each pack is a data file (`src/render/styles/<id>.json`), so new regions can be 
    patterns: cut stone with iron balconies (9), render with shutters (10), glass curtain wall (11, US towers ≥ 30 m).
    Kerb details: hydrants (US), bollards (UK, EU), potted plants (Med), bike racks (EU). Screenshots: Chicago Loop,
    Back Bay, Islington, York, Eixample, Trastevere, Marais, Prenzlauer Berg.
+   **2026-12-05: Denmark, the Netherlands and Germany** – regions `dk`, `nl` (+ Flanders/Brussels), `de` (+ Austria,
+   German-speaking Switzerland). Packs `danish-city` / `danish-villa`, `dutch-city` (steep street gables on narrow
+   canal houses) / `dutch-villa`, `german-city` (Altbau, facade 12) / `german-villa` (incl. half-timbered era,
+   facade 13). Dutch villa streets are paved in red brick. Screenshots: Nørrebro, Gentofte, Jordaan, Utrecht,
+   Amstelveen, Prenzlauer Berg, Schwabing, Kleinmachnow.
 2. `us-suburb` + `us-downtown` (biggest Steam market).
 3. `uk-terrace`, `paris-haussmann`, `german-altbau`, `mediterranean`.
 4. The rest.

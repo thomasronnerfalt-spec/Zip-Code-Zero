@@ -296,3 +296,20 @@ Choices made while building the demo, and why. Newest at the bottom.
 - Kerb details (render only, never block): fire hydrants (US), rows of bollards (UK, EU), potted plants (Med), bike
   racks (EU, Nordic). Stone-city wire lamps stay Nordic only. North American roads get yellow centre lines.
 - Everything is render-only: bots on all fixtures unchanged at novice 24 / aggressive 74 / stealth 54 / tactical 90 %.
+
+## Denmark, the Netherlands and Germany (2026-12-05, user: "kör de NL Tyskland och Danmark också")
+- Regions split out of `eu`: `dk` (border at ~54.8°N so Flensburg stays German; Helsingborg stays Swedish), `nl`
+  (Netherlands + Flanders/Brussels; Lille and Liège stay `eu`), `de` (Germany, Austria, German-speaking
+  Switzerland, South Tyrol – rough border steps; Strasbourg falls on the German side, Prague/Szczecin/Luxembourg/Basel
+  don't). `eu` (France, Czechia, Poland …) keeps `euro-city`.
+- Packs: `danish-city` (red/yellow brick + ochre render, red tile roofs with dormers), `danish-villa` (yellow-brick
+  parcelhuse with low roofs, red-brick murermestervillaer, white funkis, rækkehuse; flagpoles), `dutch-city` (dark
+  brick; narrow deep buildings ≤ 22 m get a steep gable facing the street – `cityGables`), `dutch-villa` (brick
+  rijtjeshuizen rows, semis and villas with steep dark roofs), `german-city` (Altbau render: cornice band per floor,
+  light window heads, darker shop floor – facade 12), `german-villa` (rendered Einfamilienhäuser with steep red or
+  anthracite roofs, hipped Stadtvillen, 1950s Siedlungshäuser, half-timbered houses – facade 13 – and Reihenhäuser).
+- Plots: Denmark hedge-heavy, the Netherlands hedges + wooden garden screens, Germany garden fences + hedges; all keep
+  the 40 % side-gap that the US tuning showed matters most. No fixtures in these regions, so balance is unmeasured
+  there; bots on all fixtures unchanged (24/74/54/90 %). Dutch villa streets are painted as red brick pavers.
+- The half-timbered pattern compiles (all walls render) but did not appear in the screenshot spots; it is only
+  checked by eye in code so far.
