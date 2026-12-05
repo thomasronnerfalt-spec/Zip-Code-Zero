@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { loadOsm } from "../lib/places";
 
-const [dataDir = "../realism-pipeline/docs/v1", reportDir = "../realism-pipeline/report", only] = process.argv.slice(2);
+const [dataDir = "../realism-pipeline/docs/v1", reportDir = "../realism-pipeline/docs/report", only] = process.argv.slice(2);
 const PLACES_ALL = [
   { name: "Jordaan", lat: 52.3740, lon: 4.8820 },
   { name: "Herengracht", lat: 52.3700, lon: 4.8890 },
