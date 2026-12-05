@@ -88,6 +88,19 @@ describe("Squad", () => {
     expect(s.leader.pos.x - g0).toBeCloseTo(tuning.squad.ghostCrouchSpeed, 0);
   });
 
+  it("Shift runs: faster than walking (even from a crouch), followers keep up, stops with the key", () => {
+    const s = new Squad(openGrid(), [0, 0], 0, fixed);
+    s.toggleCrouch();
+    run(s, 1, { ...idle, moveX: 1, sprint: true });
+    expect(s.leader.pos.x).toBeCloseTo(tuning.squad.sprintSpeed, 0);
+    expect(s.members.filter((m) => m.sprinting).length).toBe(3);
+    run(s, 2, { ...idle, moveX: 1, sprint: true });
+    const lag = Math.min(...s.members.slice(1).map((m) => s.leader.pos.x - m.pos.x));
+    expect(lag).toBeLessThan(6); // followers didn't fall behind
+    run(s, 0.1, { ...idle, moveX: 1 });
+    expect(s.leader.sprinting).toBe(false);
+  });
+
   it("switching skips dead members", () => {
     const s = new Squad(openGrid(), [0, 0], 0, fixed);
     s.damage(1, 500);

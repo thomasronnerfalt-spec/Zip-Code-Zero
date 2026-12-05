@@ -233,3 +233,9 @@ Choices made while building the demo, and why. Newest at the bottom.
   (targets 20–40 / 40–60 / 60–80 / 70–90; before: ~98–100 % for all). Aggressive is still a bit high and stealth a
   bit low – the stealth bot itself times out a lot, so that number is partly the bot. Median mission time is still
   short (2.4 min): that is about objective distance, not alien strength.
+
+## Shift = run (2026-12-05, user request)
+- Hold Shift while moving: 6.8 m/s (walk 4.2, crouch 2.0). Running is upright and loud – footsteps carry 11 m every
+  0.33 s (walking: 4 m every 0.5 s) – and aim is wild (spread ×2.2). Following members run along.
+- It is a held control in the sim's `input` command (`sprint`), so replays and bots stay deterministic; old replays
+  without the field still play the same.

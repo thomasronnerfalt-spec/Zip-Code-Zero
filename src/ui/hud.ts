@@ -39,7 +39,7 @@ export function showHud(root: HTMLElement, o: { name: string; reportText: () => 
       <span>1-3 / Tab / click a soldier: choose · Right-click: move order (Shift = add waypoint) · Click an alien: focus fire · Del: clear orders · WASD: pan · Space: resume</span>
     </div>
     <div class="hud-banner" data-banner hidden><b data-btitle></b><span data-bsub></span></div>
-    <div class="hud-help">WASD move · Click fire · E interact · Space pause · C crouch · F takedown · G/X throw · Tab/1-3 switch · H follow/hold · V cones · Q/E turn · Esc menu</div>
+    <div class="hud-help">WASD move · Shift run · Click fire · E interact · Space pause · C crouch · F takedown · G/X throw · Tab/1-3 switch · H follow/hold · V cones · Q/E turn · Esc menu</div>
     <footer>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></footer>`;
   root.appendChild(el);
   const fpsEl = el.querySelector<HTMLElement>("[data-fps]")!;

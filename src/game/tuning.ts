@@ -19,6 +19,8 @@ export const tuning = {
   squad: {
     walkSpeed: 4.2, // m/s
     crouchSpeed: 2.0,
+    sprintSpeed: 6.8, // hold Shift: run (upright, loud, wild aim); followers keep up
+    sprintSpreadFactor: 2.2,
     ghostCrouchSpeed: 3.0, // Ghost: fastest crouch speed
     radius: 0.45, // collision circle, meters
     maxHp: 100,
@@ -89,6 +91,8 @@ export const tuning = {
     lookAroundSeconds: 3,
     footstepNoiseM: 4, // walking upright; crouching is silent
     footstepEverySeconds: 0.5,
+    sprintNoiseM: 11, // running footsteps carry this far ...
+    sprintStepEverySeconds: 0.33, // ... this often
     shotAlertFraction: 0.6, // aliens within this fraction of a shot noise radius go straight to alert
     playerVisionM: 60, // squad sees aliens within this range with line of sight
     lastKnownSeconds: 10, // silhouette at last known position fades out after this

@@ -16,6 +16,7 @@ Current (milestone 8 + 9):
 | Input | Action |
 |---|---|
 | W A S D / arrows | Move the active soldier (camera-relative, collides with buildings, water, props) |
+| Shift (hold) | Run: 6.8 m/s instead of 4.2. Loud footsteps (aliens hear you ~11 m away) and wild aim. Followers run along. |
 | Mouse | Aim – the active soldier always faces the cursor |
 | Left click (hold) | Fire (holding repeats at the weapon's fire rate) |
 | R | Reload (also automatic when the magazine runs dry) |

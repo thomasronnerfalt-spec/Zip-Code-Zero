@@ -21,6 +21,8 @@ export interface Soldier {
   hp: number;
   alive: boolean;
   crouched: boolean;
+  /** Running this tick (leader holding Shift, or a follower keeping up with a running leader). */
+  sprinting: boolean;
   mag: number;
   reloadLeft: number; // > 0 while reloading
   cooldown: number; // until next shot allowed
@@ -44,6 +46,8 @@ export interface SquadInput {
   /** World point the mouse points at, if any. */
   aim: { x: number; z: number } | null;
   fire: boolean;
+  /** Hold Shift: run. */
+  sprint?: boolean;
 }
 
 export const SQUAD_DEFS: { id: SoldierId; name: string; role: string; color: number; weapon: WeaponDef }[] = [
@@ -79,7 +83,7 @@ export class Squad {
       const back = i === 0 ? 0 : S.followSlotBack, side = i === 0 ? 0 : (i === 1 ? -1 : 1) * S.followSlotSide;
       const p = this.slotPoint({ x: spawn[0], z: spawn[1] }, facing, back, side) ?? { x: spawn[0], z: spawn[1] };
       return {
-        ...d, pos: p, facing, hp: S.maxHp, alive: true, crouched: false, mag: d.weapon.magSize, reloadLeft: 0,
+        ...d, pos: p, facing, hp: S.maxHp, alive: true, crouched: false, sprinting: false, mag: d.weapon.magSize, reloadLeft: 0,
         cooldown: 0, moving: false, holdPos: null, path: null, repathIn: i * 0.2, orders: [], targetId: null, reactTarget: null, reactFor: 0,
       };
     });
@@ -170,6 +174,7 @@ export class Squad {
   }
 
   speedOf(m: Soldier) {
+    if (m.sprinting) return S.sprintSpeed;
     if (!m.crouched) return S.walkSpeed;
     return m.id === "ghost" ? S.ghostCrouchSpeed : S.crouchSpeed;
   }
@@ -195,6 +200,7 @@ export class Squad {
     if (L.alive) {
       const len = Math.hypot(input.moveX, input.moveZ);
       L.moving = len > 0;
+      L.sprinting = L.moving && !!input.sprint;
       if (L.moving) {
         if (L.orders.length) { L.orders = []; this.version++; } // taking the controls cancels its orders
         const step = this.speedOf(L) * dt;
@@ -215,10 +221,12 @@ export class Squad {
     // ---- the others ----
     for (const [i, m] of this.members.entries()) {
       if (i === this.active || !m.alive) continue;
+      m.sprinting = false;
       if (m.orders.length) {
         this.walkOrders(m, dt);
       } else if (this.mode === "follow" && L.alive && !m.holdPos) {
         m.crouched = L.crouched;
+        m.sprinting = L.sprinting;
         this.follow(m, i, L, dt);
       } else {
         m.moving = false;
@@ -240,7 +248,7 @@ export class Squad {
     if (m.mag <= 0) { this.reload(m); return null; }
     m.mag--;
     m.cooldown = m.weapon.fireInterval;
-    const spread = (m.crouched ? tuning.combat.crouchSpreadFactor : 1) * (m.moving ? tuning.combat.moveSpreadFactor : 1);
+    const spread = m.sprinting ? S.sprintSpreadFactor : (m.crouched ? tuning.combat.crouchSpreadFactor : 1) * (m.moving ? tuning.combat.moveSpreadFactor : 1);
     const shot = fireWeapon(this.grid, m.pos, angle, m.weapon, spread, aliens, this.random);
     shot.shooterId = m.id;
     if (m.mag === 0) this.reload(m);

@@ -18,7 +18,7 @@ type P = { x: number; z: number };
 
 export type Command =
   /** Held controls – stay in effect until the next "input" command. */
-  | { c: "input"; moveX: number; moveZ: number; aim: P | null; fire: boolean; interact: boolean }
+  | { c: "input"; moveX: number; moveZ: number; aim: P | null; fire: boolean; interact: boolean; sprint?: boolean }
   | { c: "select"; i: number }
   | { c: "cycle"; dir: 1 | -1 }
   | { c: "mode" } // follow / hold (H)
@@ -39,7 +39,7 @@ const qp = (p: P | null) => (p ? { x: q(p.x), z: q(p.z) } : null);
 
 export function normalize(cmd: Command): Command {
   switch (cmd.c) {
-    case "input": return { c: "input", moveX: q(cmd.moveX), moveZ: q(cmd.moveZ), aim: qp(cmd.aim), fire: !!cmd.fire, interact: !!cmd.interact };
+    case "input": return { c: "input", moveX: q(cmd.moveX), moveZ: q(cmd.moveZ), aim: qp(cmd.aim), fire: !!cmd.fire, interact: !!cmd.interact, ...(cmd.sprint ? { sprint: true } : {}) };
     case "throw": return { c: "throw", kind: cmd.kind, aim: qp(cmd.aim) };
     case "orderMove": return { ...cmd, x: q(cmd.x), z: q(cmd.z), append: !!cmd.append };
     default: return cmd;
@@ -47,7 +47,7 @@ export function normalize(cmd: Command): Command {
 }
 
 const sameInput = (a: GameInput, b: Command & { c: "input" }) =>
-  a.moveX === b.moveX && a.moveZ === b.moveZ && a.fire === b.fire && !!a.interact === b.interact
+  a.moveX === b.moveX && a.moveZ === b.moveZ && a.fire === b.fire && !!a.interact === b.interact && !!a.sprint === !!b.sprint
   && (a.aim === null ? b.aim === null : b.aim !== null && a.aim.x === b.aim.x && a.aim.z === b.aim.z);
 
 export interface SimOptions {
@@ -79,7 +79,7 @@ export class Sim {
     const cmd = normalize(raw);
     if (cmd.c === "input") {
       if (sameInput(this.input, cmd)) return true;
-      this.input = { moveX: cmd.moveX, moveZ: cmd.moveZ, aim: cmd.aim, fire: cmd.fire, interact: cmd.interact };
+      this.input = { moveX: cmd.moveX, moveZ: cmd.moveZ, aim: cmd.aim, fire: cmd.fire, interact: cmd.interact, sprint: !!cmd.sprint };
       if (this.record) this.log.push([this.tick, cmd]);
       return true;
     }

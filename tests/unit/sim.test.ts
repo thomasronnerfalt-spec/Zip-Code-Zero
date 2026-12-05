@@ -18,6 +18,7 @@ function drive(sim: Sim, ticks: number) {
     const L = g.squad.leader;
     const dx = ob.x - L.pos.x, dz = ob.z - L.pos.z;
     const cmds: Command[] = [{ c: "input", moveX: dx, moveZ: dz, aim: { x: L.pos.x + Math.sin(t / 30) * 10, z: L.pos.z + 10 }, fire: t % 90 < 20, interact: t % 200 > 150 }];
+    if (t > 30 && t < 50) cmds[0] = { ...(cmds[0] as Command & { c: "input" }), sprint: true };
     if (t === 60) cmds.push({ c: "crouch" });
     if (t === 120) cmds.push({ c: "select", i: 1 });
     if (t === 180) cmds.push({ c: "throw", kind: "distraction", aim: { x: ob.x, z: ob.z } });

@@ -161,11 +161,12 @@ export class GameSession {
 
     // footsteps (standing walk is audible, crouching is silent)
     for (const m of this.squad.members) {
-      if (!m.alive || !m.moving || m.crouched) continue;
+      if (!m.alive || !m.moving || (m.crouched && !m.sprinting)) continue;
       const t = (this.stepTimers.get(m.id) ?? 0) - dt;
       if (t <= 0) {
-        this.makeNoise({ x: m.pos.x, z: m.pos.z, radius: T.footstepNoiseM, kind: "step" }, true, events, false);
-        this.stepTimers.set(m.id, T.footstepEverySeconds);
+        // running is loud: bigger, more frequent footstep noise
+        this.makeNoise({ x: m.pos.x, z: m.pos.z, radius: m.sprinting ? T.sprintNoiseM : T.footstepNoiseM, kind: "step" }, true, events, false);
+        this.stepTimers.set(m.id, m.sprinting ? T.sprintStepEverySeconds : T.footstepEverySeconds);
       } else this.stepTimers.set(m.id, t);
     }
 

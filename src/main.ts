@@ -932,6 +932,7 @@ function frame(now: number) {
         aim: dragging ? null : aimPoint(),
         fire: (firing && !dragging) || !!debugAim,
         interact: keys.has("KeyE"),
+        sprint: keys.has("ShiftLeft") || keys.has("ShiftRight"),
       });
       events = sim.advance(dt);
     }

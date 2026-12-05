@@ -412,3 +412,28 @@ test("M11 campaign: first real place becomes home, a win frees it and unlocks th
   await page.screenshot({ path: "test-results/screenshots/m11-map.png" });
   expect(errors).toEqual([]);
 });
+
+test("Shift runs: holding Shift + W covers clearly more ground than W alone", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("./");
+  await page.getByText("Dev menu").click();
+  await page.locator(`[data-fixture="city-block"]`).click();
+  await page.waitForFunction(() => window.__zcz?.state === "playing", null, { timeout: 30_000 });
+  await page.evaluate(() => window.__zcz.clearAliens!());
+  const walk = async (shift: boolean) => {
+    const spot = (await page.evaluate(() => window.__zcz.openSpot!(14)))!;
+    await page.evaluate((p) => window.__zcz.teleport!(p.x, p.z), spot);
+    // face the open stretch: W = camera forward, so read the leader's movement direction instead of assuming it
+    const a = (await page.evaluate(() => window.__zcz.squad!()))!.members[0]!;
+    if (shift) await page.keyboard.down("Shift");
+    await page.keyboard.down("KeyW");
+    await page.waitForTimeout(1000);
+    await page.keyboard.up("KeyW");
+    if (shift) await page.keyboard.up("Shift");
+    const b = (await page.evaluate(() => window.__zcz.squad!()))!.members[0]!;
+    return Math.hypot(b.x - a.x, b.z - a.z);
+  };
+  const w = await walk(false), r = await walk(true);
+  expect(r).toBeGreaterThan(w * 1.3);
+  expect(errors).toEqual([]);
+});
