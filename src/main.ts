@@ -47,6 +47,8 @@ type P = { x: number; z: number };
 type DebugInfo = {
   /** Buildings drawn with realism-pipeline data (render only). */
   enriched?: number;
+  /** Measured green share of the level (realism enrichment), if any. */
+  green?: number;
   state: "start" | "loading" | "flying" | "playing" | "ended" | "error";
   replay?: () => Replay | null;
   replayState?: () => { tick: number; ticks: number; speed: number; done: boolean } | null;
@@ -543,6 +545,7 @@ function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief
   const ref: Replay["level"] = fixture ? { fixture, seed } : { lat: o.lat, lon: o.lon, sizeM: o.sizeM, name: o.name, seed };
   current = { data, o, seed, mission: type, ref, ...(relief ? { relief } : {}), ...(enrichment ? { enrichment } : {}) };
   if (enrichment) gen.level.enrichment = enrichment;
+  debug.green = enrichment?.green;
   debug.enriched = enrichment ? gen.level.buildings.filter((b) => (enrichment.buildings[b.id]?.confidence ?? 0) >= MIN_CONFIDENCE).length : 0;
   // M11: real places belong to the campaign (the first one played becomes home); fixtures and replays never do
   campaignTile = null;

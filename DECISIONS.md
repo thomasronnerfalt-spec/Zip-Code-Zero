@@ -339,3 +339,13 @@ Choices made while building the demo, and why. Newest at the bottom.
   1945–1989 → twee-onder-een-kap, 1990+ → nieuwbouw. Rows of identical houses keep the rijtjes era. This is a
   `byYear` table on a pack's `eraMix`, so other packs can opt in when their region gets build years.
 - The HUD credit line now also names "Beeldmateriaal.nl" (aerial photos, CC BY 4.0) when tiles carry it.
+
+## Realism enrichment P4: greenery and post-war Dutch city buildings (2026-12-05)
+
+- **Greenery is render only**: a level's measured green share (aerial photos, per ~400 m tile) tints the plain ground
+  between dusty city and lush suburb and adds low grass tufts and flowers on free cells. Trees are not added or
+  moved, because trees are cover and the enrichment must never change gameplay.
+- **Stockholm** levels now get greenery (Lantmäteriet overview images), nothing per building – see the pipeline's
+  DECISIONS for why.
+- **Dutch city buildings from 1965 on** (measured build year) get a post-war look (`modern` on a city pack, like
+  `tall`): light render/concrete or buff brick, flat grey roofs, no canal gables or dormers.

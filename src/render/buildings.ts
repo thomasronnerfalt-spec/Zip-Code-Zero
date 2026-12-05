@@ -66,7 +66,10 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     const era = eraOf[i];
     const look: EraLook | null = era && pack?.eras ? pack.eras[era] ?? null : null;
     // city packs with a high-rise look (US downtown glass towers)
-    const tall = !look && pack?.tall && b.heightM >= pack.tall.minHeightM && b.kind !== "church" ? pack.tall : null;
+    // … or, with a measured build year, the pack's post-war look
+    const year = enrich?.[b.id]?.yearBuilt;
+    const tall = !look && pack?.tall && b.heightM >= pack.tall.minHeightM && b.kind !== "church" ? pack.tall
+      : !look && pack?.modern && year !== undefined && year >= pack.modern.fromYear && !isLandmark(b) ? pack.modern : null;
     if (look) wall.setStyle(look.facades[Math.floor(v * look.facades.length)]!);
     else if (tall) wall.setStyle(tall.facades[Math.floor(v * tall.facades.length)]!);
     else if (pack) wall.setStyle(pack.facades[Math.floor(v * pack.facades.length)]!);

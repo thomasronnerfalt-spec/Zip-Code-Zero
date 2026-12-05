@@ -35,3 +35,22 @@ describe("realism enrichment loader", () => {
     expect(enrichmentCredit(null)).toBe("");
   });
 });
+
+describe("greenery", () => {
+  it("averages tile green shares, keeps green-only tiles (Sweden) and maps green to tint and tuft count", async () => {
+    const { loadEnrichment } = await import("../../src/mapgen/enrich");
+    const { groundTint, tuftCount } = await import("../../src/render/greenery");
+    const files: Record<string, unknown> = {
+      "index.json": { format: 1, tiles: ["t41557_28120"] },
+      "tiles/t41557_28120.json": { format: 1, attribution: ["Aerial photos © Lantmäteriet (CC BY 4.0)"], green: 0.4, buildings: {} },
+    };
+    const fetchFn = async (u: string) => { const k = u.replace("https://green.test/v1/", ""); return { ok: k in files, json: async () => files[k] }; };
+    const e = await loadEnrichment(59.3251, 18.0706, 100, "https://green.test/v1/", fetchFn);
+    expect(e?.green).toBe(0.4);
+    expect(Object.keys(e!.buildings)).toHaveLength(0);
+    expect(groundTint(0xd8dcb8)).toBe(0xd8dcb8);
+    expect(groundTint(0xd8dcb8, 0.8)).not.toBe(groundTint(0xd8dcb8, 0.05));
+    expect(tuftCount(0.1, 160000)).toBe(0);
+    expect(tuftCount(0.8, 160000)).toBeGreaterThan(tuftCount(0.4, 160000));
+  });
+});

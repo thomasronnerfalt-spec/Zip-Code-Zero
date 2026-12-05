@@ -17,7 +17,12 @@ export interface BuildingEnrichment {
   roofColorConfidence?: number;
   confidence: number;
 }
-export interface Enrichment { attribution: string[]; buildings: Record<string, BuildingEnrichment> }
+export interface Enrichment {
+  attribution: string[];
+  buildings: Record<string, BuildingEnrichment>;
+  /** Share (0–1) of open ground that is vegetation in aerial photos, averaged over the level's tiles. */
+  green?: number;
+}
 
 export const ENRICH_BASE = "https://thomasronnerfalt-spec.github.io/realism-pipeline/v1/";
 export const ENRICH_FORMAT = 1;
@@ -55,14 +60,17 @@ export async function loadEnrichment(lat: number, lon: number, sizeM: number, ba
     const want = tilesForLevel(lat, lon, sizeM).filter((id) => index?.has(id));
     if (!want.length) return null;
     const out: Enrichment = { attribution: [], buildings: {} };
+    const greens: number[] = [];
     const parts = await Promise.all(want.map((id) => get(`tiles/${id}.json`).catch(() => null)));
     for (const p of parts) {
-      const t = p as { format?: number; attribution?: string[]; buildings?: Record<string, BuildingEnrichment> } | null;
-      if (t?.format !== ENRICH_FORMAT || !t.buildings) continue;
-      Object.assign(out.buildings, t.buildings);
+      const t = p as { format?: number; attribution?: string[]; green?: number; buildings?: Record<string, BuildingEnrichment> } | null;
+      if (t?.format !== ENRICH_FORMAT) continue;
+      Object.assign(out.buildings, t.buildings ?? {});
+      if (typeof t.green === "number" && t.green >= 0 && t.green <= 1) greens.push(t.green);
       for (const a of t.attribution ?? []) if (!out.attribution.includes(a)) out.attribution.push(a);
     }
-    return Object.keys(out.buildings).length ? out : null;
+    if (greens.length) out.green = Math.round((greens.reduce((a, b) => a + b, 0) / greens.length) * 100) / 100;
+    return Object.keys(out.buildings).length || out.green !== undefined ? out : null;
   } catch {
     return null;
   } finally {

@@ -40,6 +40,9 @@ export interface StylePack {
   /** City packs: narrow city buildings get a steep street-facing gable (Dutch canal houses). */
   cityGables?: boolean;
   tall?: { minHeightM: number; facades: string[]; facadeStyle: import("../villaEra").FacadeKind; roofs: string[] };
+  /** City packs: buildings with a measured build year (realism enrichment) from this year on get a post-war look
+   *  instead of the historic one (no canal gables, no dormers). */
+  modern?: { fromYear: number; facades: string[]; facadeStyle: import("../villaEra").FacadeKind; roofs: string[] };
 }
 
 export const STYLE_PACKS: StylePack[] = [stoneCity, villa, usSuburb, ukTerrace, mediterranean, usDowntown, ukCity, medCity, euroCity, danishCity, danishVilla, dutchCity, dutchVilla, germanCity, germanVilla] as unknown as StylePack[];

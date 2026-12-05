@@ -1,17 +1,57 @@
 {
   "id": "dutch-city",
   "name": "Dutch city",
-  "regions": ["nl"],
+  "regions": [
+    "nl"
+  ],
   "context": "city",
-  "facades": ["#7a3f2e", "#8a4a36", "#6e3a2c", "#9a5a42", "#5d4a40", "#a86048", "#e9e2d2"],
+  "facades": [
+    "#7a3f2e",
+    "#8a4a36",
+    "#6e3a2c",
+    "#9a5a42",
+    "#5d4a40",
+    "#a86048",
+    "#e9e2d2"
+  ],
   "trim": "#f7f4ec",
   "facadeStyle": "brick",
-  "roofsFlat": ["#5f6368", "#6b6f75"],
-  "roofsPitched": ["#3e4148", "#4a4d55", "#7a4a3a"],
-  "roofsLandmark": ["#7fb5a0", "#86bba6"],
+  "roofsFlat": [
+    "#5f6368",
+    "#6b6f75"
+  ],
+  "roofsPitched": [
+    "#3e4148",
+    "#4a4d55",
+    "#7a4a3a"
+  ],
+  "roofsLandmark": [
+    "#7fb5a0",
+    "#86bba6"
+  ],
   "roofShape": "flat",
   "dormers": false,
   "cityGables": true,
-  "street": ["bollards", "bikeRacks"],
-  "notes": "Canal houses: narrow and deep, dark red-brown brick with white window frames and a steep gable to the street; flat-roofed blocks elsewhere; rows of street bollards and bike racks; red brick pavers on residential streets."
+  "street": [
+    "bollards",
+    "bikeRacks"
+  ],
+  "notes": "Canal houses: narrow and deep, dark red-brown brick with white window frames and a steep gable to the street; flat-roofed blocks elsewhere; rows of street bollards and bike racks; red brick pavers on residential streets. With a measured build year (3DBAG) buildings from 1965 on get a post-war look: light render/concrete and buff brick, flat grey roofs.",
+  "modern": {
+    "fromYear": 1965,
+    "facades": [
+      "#d8d2c6",
+      "#c8beab",
+      "#b9b4aa",
+      "#a0705a",
+      "#e9e2d2",
+      "#8f8a80"
+    ],
+    "facadeStyle": "render",
+    "roofs": [
+      "#5f6368",
+      "#6b6f75",
+      "#80858b"
+    ]
+  }
 }

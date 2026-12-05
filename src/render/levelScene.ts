@@ -13,6 +13,7 @@ import { buildBridges } from "./bridges";
 import { buildBuildings, hash2 } from "./buildings";
 import { regionOf, type Region } from "../mapgen/region";
 import { buildStyleDecor } from "./styleDecor";
+import { buildGreenery, groundTint, lawnTint } from "./greenery";
 import { makeBarrier } from "./barrier";
 import { BuildingFade } from "./fade";
 import { buildInfestation } from "./infestation";
@@ -82,7 +83,7 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
     groundGeo.computeVertexNormals();
   }
   const mapTex = renderer ? paintGround(renderer, level, keep) : null;
-  const groundMat = keep(new MeshToonMaterial({ color: mapTex ? 0xffffff : COLORS.ground, ...(mapTex ? { map: mapTex } : {}) }));
+  const groundMat = keep(new MeshToonMaterial({ color: mapTex ? 0xffffff : groundTint(COLORS.ground, level.enrichment?.green), ...(mapTex ? { map: mapTex } : {}) }));
   const groundMesh = new Mesh(groundGeo, groundMat);
   groundMesh.receiveShadow = true;
   groundMesh.name = "ground";
@@ -143,6 +144,10 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
   const decor = buildStyleDecor(level, grid, ground, bv.packs);
   disposables.push(decor);
   group.add(decor.group);
+  // realism enrichment: measured greenery (render only)
+  const greenery = buildGreenery(grid, ground, level.enrichment?.green);
+  disposables.push(greenery);
+  group.add(greenery.group);
 
   // ---- trees: three crown shapes ----
   if (level.trees.length) {
@@ -350,7 +355,8 @@ function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: nu
     byKind.get(a.kind)!.push(g);
   }
   for (const [kind, geoms] of byKind) {
-    out.push({ geo: mergeGeometries(geoms.map(strip))!, color: COLORS.area[kind], y: AREA_Y[kind] });
+    const lawn = kind === "grass" || kind === "garden" || kind === "park";
+    out.push({ geo: mergeGeometries(geoms.map(strip))!, color: lawn ? lawnTint(COLORS.area[kind], level.enrichment?.green) : COLORS.area[kind], y: AREA_Y[kind] });
     geoms.forEach((g) => g.dispose());
   }
   if (shore.length) out.push({ geo: flatGeometry(shore), color: COLORS.shore, y: 0.065 });
@@ -404,7 +410,7 @@ function paintGround(renderer: WebGLRenderer, level: Level, keep: <T extends { d
   const rt = keep(new WebGLRenderTarget(px, px, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, samples: 4 }));
   rt.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const scene = new Scene();
-  scene.background = new Color(COLORS.ground);
+  scene.background = new Color(groundTint(COLORS.ground, level.enrichment?.green));
   const mats: Material[] = [];
   for (const l of groundLayers(level)) {
     const mat = new MeshBasicMaterial({ color: l.color });
