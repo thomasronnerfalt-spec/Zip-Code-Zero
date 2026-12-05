@@ -92,6 +92,8 @@ export interface Level {
   profile?: TerrainProfile;
   /** Villa plots derived around small houses (mapgen/plots.ts): lawn outline + which way the street is. */
   plots?: { building: number; polygon: Ring; front: Vec2 | null; edge: "hedge" | "fence" | "wall" | "open" }[];
+  /** Real roof shapes/heights from the realism pipeline (mapgen/enrich.ts). Render only. */
+  enrichment?: import("./enrich").Enrichment;
 }
 
 import type { Terrain } from "./elevation";

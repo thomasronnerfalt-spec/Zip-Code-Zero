@@ -8,6 +8,7 @@ import type { BuildingFade } from "./fade";
 import { FACADES, PALETTE, ROOFS } from "./palette";
 import type { Region } from "../mapgen/region";
 import { isLandmark, pickPack, type StylePack } from "./styles";
+import { MIN_CONFIDENCE, type BuildingEnrichment } from "../mapgen/enrich";
 import { villaEras, type EraLook } from "./villaEra";
 
 type Ground = (x: number, z: number) => number;
@@ -38,7 +39,7 @@ export interface BuildingsView {
  */
 const FACADE_CODE: Record<import("./villaEra").FacadeKind, number> = { render: 5, wood: 6, brick: 7, siding: 8, stone: 9, shutters: 10, glass: 11, altbau: 12, timber: 13 };
 
-export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground, region?: Region, fronts?: Map<number, [number, number]>): BuildingsView {
+export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground, region?: Region, fronts?: Map<number, [number, number]>, enrich?: Record<string, BuildingEnrichment>): BuildingsView {
   const geoms: BufferGeometry[] = [], edges: BufferGeometry[] = [];
   const tops: number[] = [];
   const chimneys: Matrix4[] = [], boxes: Matrix4[] = [];
@@ -75,21 +76,38 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     wall.offsetHSL((v - 0.5) * 0.02, 0, (hash2(v, i) - 0.5) * 0.05);
 
     // roof shape
-    const obb = orientedBox(pts);
+    let obb = orientedBox(pts);
     const rect = area / (obb.L * obb.W * 4) > (look ? (look.roof === "hipped" ? 0.66 : 0.7) : 0.82);
     const tag = b.style?.roofShape;
     const small = b.heightM <= 13 && area < 320 && (b.kind === "residential" || b.kind === "other" || b.kind === "church" || b.kind === "school");
     const villa = pack?.roofShape === "gabled";
     // Dutch canal houses: narrow, deep city buildings get a steep gable (ridge along the depth → gable to the street)
     const canal = !!pack?.cityGables && !look && !tall && !isLandmark(b) && b.heightM <= 22 && obb.W <= 4.5 && obb.L >= obb.W * 1.3 && area / (obb.L * obb.W * 4) > 0.8;
-    const pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : look ? look.roof !== "flat" && obb.W < (look.roof === "hipped" || look.roof === "low" ? 14 : 9) : villa ? obb.W < 9 : canal || (small && hash2(i, v) > 0.12));
-    const gambrel = pitched && (tag === "gambrel" || tag === "mansard" || (!tag && look?.roof === "gambrel" && obb.W >= 3.2));
-    const hipped = pitched && !gambrel && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && !villa && !look && !canal && hash2(v, 7) < 0.35) || (!tag && (look?.roof === "gambrel" || look?.roof === "hipped")));
-    const roofH = !pitched ? 0 : look ? Math.min(obb.W * look.pitch, look.maxRoofM) : canal ? Math.min(obb.W * 1.7, 6.5) : Math.min(obb.W * (hipped ? 0.8 : 0.9), 5);
+    let pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : look ? look.roof !== "flat" && obb.W < (look.roof === "hipped" || look.roof === "low" ? 14 : 9) : villa ? obb.W < 9 : canal || (small && hash2(i, v) > 0.12));
+    let gambrel = pitched && (tag === "gambrel" || tag === "mansard" || (!tag && look?.roof === "gambrel" && obb.W >= 3.2));
+    let hipped = pitched && !gambrel && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && !villa && !look && !canal && hash2(v, 7) < 0.35) || (!tag && (look?.roof === "gambrel" || look?.roof === "hipped")));
+    let roofH = !pitched ? 0 : look ? Math.min(obb.W * look.pitch, look.maxRoofM) : canal ? Math.min(obb.W * 1.7, 6.5) : Math.min(obb.W * (hipped ? 0.8 : 0.9), 5);
     const levels = b.style?.levels;
-    const eave = look ? gAvg + (levels !== undefined ? Math.max(1, levels) * 2.8 + 0.4 : look.eaveM) : Math.max(gAvg + 2.6, top - roofH * 0.7);
+    let eave = look ? gAvg + (levels !== undefined ? Math.max(1, levels) * 2.8 + 0.4 : look.eaveM) : Math.max(gAvg + 2.6, top - roofH * 0.7);
+    // realism pipeline: measured roof shape, ridge direction and heights win over every guess above
+    const en = enrich?.[b.id];
+    const real = en && en.confidence >= MIN_CONFIDENCE && en.roofShape !== "complex" ? en : null;
+    if (real) {
+      if (real.ridgeDir !== undefined) {
+        // ridge bearing → local direction (x east, z south); swap the box axes if the ridge runs along its short side
+        const t = (real.ridgeDir * Math.PI) / 180, dx = Math.sin(t), dz = -Math.cos(t);
+        if (Math.abs(dx * obb.vx + dz * obb.vz) > Math.abs(dx * obb.ux + dz * obb.uz)) obb = { ...obb, ux: obb.vx, uz: obb.vz, vx: obb.ux, vz: obb.uz, L: obb.W, W: obb.L };
+      }
+      const slopedShape = real.roofShape === "gabled" || real.roofShape === "hipped" || real.roofShape === "mansard";
+      pitched = slopedShape && obb.W > 1.2 && area / (obb.L * obb.W * 4) > 0.6;
+      gambrel = pitched && real.roofShape === "mansard" && obb.W >= 2.5;
+      hipped = pitched && real.roofShape === "hipped";
+      const ridge = real.ridgeHeightM ?? b.heightM, eaveM = Math.max(2.4, Math.min(real.eaveHeightM ?? ridge, ridge));
+      eave = gAvg + (pitched ? eaveM : ridge);
+      roofH = pitched ? Math.max(0.6, Math.min(ridge - eaveM, 14)) : 0;
+    }
     const roofTop = eave + roofH;
-    if (look) tops[tops.length - 1] = Math.max(roofTop, eave);
+    if (look || real) tops[tops.length - 1] = Math.max(roofTop, eave);
 
     if (pack) {
       const pal = look ? look.roofs : tall ? tall.roofs : isLandmark(b) ? pack.roofsLandmark : pitched ? pack.roofsPitched : pack.roofsFlat;

@@ -313,3 +313,19 @@ Choices made while building the demo, and why. Newest at the bottom.
   there; bots on all fixtures unchanged (24/74/54/90 %). Dutch villa streets are painted as red brick pavers.
 - The half-timbered pattern compiles (all walls render) but did not appear in the screenshot spots; it is only
   checked by eye in code so far.
+
+## Realism enrichment, pilot P1–P2 (2026-12-05, user: "Ja, kör P1–P2")
+- Separate repo `realism-pipeline` (TypeScript/Node – no Python or Docker on the dev machine; runs in a Node Docker
+  image on the NAS) turns OSM + 3DBAG (CC BY 4.0) into one JSON file per ~400 m world tile: real roof shape
+  (flat/gabled/hipped/mansard/skillion/complex), ridge direction, eave and ridge height, build year, confidence –
+  keyed by the game's OSM building ids (`w…`/`r…`). Published as static files on GitHub Pages (no paid services).
+- Game side (`mapgen/enrich.ts`): real places (not fixtures) fetch `index.json` once per session and then only the
+  listed tiles their level overlaps; 8 s timeout; anything missing → null and the level looks exactly as before.
+  The level waits for it at most as long as it already waits for terrain (5 s after the map data).
+- **Render only**: `level.enrichment` is read by `render/buildings.ts` alone (roof shape, ridge direction by swapping
+  the box axes, eave/ridge heights). Mapgen, grid, simulation and replays never see it, so bots and replays are
+  unchanged. Records below confidence 0.5 or "complex" fall back to the style-pack rules.
+- `?enrich=0` shows the plain level; `?enrichBase=` points at another copy (the comparison script serves the
+  pipeline's local output this way). HUD credit: "3D: © 3DBAG by tudelft3d and 3DGI" when enrichment is used.
+- Privacy: the tile requests reveal which ~400 m tiles are played to GitHub Pages – the same kind of information
+  the map fetch already sends to Overpass; no personal data is sent.

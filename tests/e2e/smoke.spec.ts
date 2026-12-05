@@ -1,7 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
+import { tilesForLevel } from "../../src/mapgen/enrich";
 
 const fixtures = readdirSync("fixtures").filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();
+
+// realism enrichment (mapgen/enrich.ts) is fetched from GitHub Pages for real places: tests never hit the network –
+// by default it answers with an empty index (= plain level), and the enrichment test below serves its own tile.
+const ENRICH = /realism-pipeline[/]v1[/]/;
+const json = (body: unknown) => ({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+test.beforeEach(async ({ page }) => {
+  await page.route(ENRICH, (route) => route.fulfill(json({ format: 1, tiles: [] })));
+});
 
 function collectErrors(page: Page) {
   const errors: string[] = [];
@@ -292,6 +301,24 @@ test("M7 share link opens straight into the level with a short dive", async ({ p
   const link = await page.evaluate(() => window.__zcz.shareLink!());
   expect(link).toContain("seed=3");
   expect(page.url()).toContain("lat=");
+  expect(errors).toEqual([]);
+});
+
+test("realism enrichment: real roof data is used for a real place and credited in the HUD", async ({ page }) => {
+  const errors = collectErrors(page);
+  const fixture = JSON.parse(readFileSync("fixtures/real-stockholm-gamla-stan.json", "utf8"));
+  const tile = tilesForLevel(fixture.meta.lat, fixture.meta.lon, 400)[0]!;
+  const buildings = Object.fromEntries((fixture.elements as { type: string; id: number; tags?: Record<string, string> }[])
+    .filter((e) => e.type === "way" && e.tags?.building).map((e) => [`w${e.id}`, { roofShape: "gabled", ridgeDir: 0, eaveHeightM: 12, ridgeHeightM: 16, confidence: 0.9 }]));
+  await page.unroute(ENRICH);
+  await page.route(ENRICH, (route) => route.fulfill(json(route.request().url().endsWith("index.json")
+    ? { format: 1, tiles: [tile] }
+    : { format: 1, tile, attribution: ["3D building data © 3DBAG by tudelft3d and 3DGI (CC BY 4.0)"], buildings })));
+  await page.route(/interpreter/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture) }));
+  await page.goto(`./?lat=${fixture.meta.lat}&lon=${fixture.meta.lon}&size=400&seed=3&name=Gamla%20stan`);
+  await page.waitForFunction(() => window.__zcz.state === "playing", null, { timeout: 30_000 });
+  expect(await page.evaluate(() => window.__zcz.enriched ?? 0)).toBeGreaterThan(20);
+  await expect(page.locator(".hud footer")).toContainText("3DBAG");
   expect(errors).toEqual([]);
 });
 

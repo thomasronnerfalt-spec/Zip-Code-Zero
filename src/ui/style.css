@@ -36,6 +36,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .dev summary { cursor: pointer; opacity: 0.7; margin-bottom: 8px; }
 .dev button { background: var(--alien); color: var(--ink); }
 footer { position: absolute; right: 8px; bottom: 6px; font-size: 12px; background: rgba(255,255,255,0.75); padding: 2px 6px; border-radius: 6px; }
+.hud footer { text-align: right; line-height: 1.35; }
+.hud footer .credit3d { font-size: 11px; opacity: 0.85; }
 
 /* The HUD covers the screen but must let mouse input through to the 3D view (id selector above would win otherwise). */
 #ui > .hud { position: absolute; inset: 0; pointer-events: none; }

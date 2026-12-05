@@ -131,7 +131,7 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
   const fade = new BuildingFade(grid, level.buildings.map(() => 0));
   const region = level.meta.region ?? regionOf(level.meta.lat, level.meta.lon); // older cached levels lack meta.region
   const fronts = new Map<number, [number, number]>((level.plots ?? []).filter((p) => p.front).map((p) => [p.building, p.front as [number, number]]));
-  const bv = buildBuildings(level.buildings, fade, ground, region, fronts);
+  const bv = buildBuildings(level.buildings, fade, ground, region, fronts, level.enrichment?.buildings);
   fade.setHeights(bv.tops);
   disposables.push(bv);
   for (const m of bv.meshes) group.add(m);

@@ -36,6 +36,7 @@ import { tuning } from "./game/tuning";
 import { GameSession, type GameEvent } from "./game/session";
 import type { Squad } from "./game/squad";
 import { generateLevel, type GenerateStats } from "./mapgen/generate";
+import { ENRICH_BASE, enrichmentCredit, loadEnrichment, MIN_CONFIDENCE, type Enrichment } from "./mapgen/enrich";
 import { fetchOverpass, roundCoord } from "./mapgen/net/overpass";
 import { searchPlaces } from "./mapgen/net/nominatim";
 import { trimOsm } from "./mapgen/trim";
@@ -44,6 +45,8 @@ import { IdbCache } from "./platform/idbCache";
 
 type P = { x: number; z: number };
 type DebugInfo = {
+  /** Buildings drawn with realism-pipeline data (render only). */
+  enriched?: number;
   state: "start" | "loading" | "flying" | "playing" | "ended" | "error";
   replay?: () => Replay | null;
   replayState?: () => { tick: number; ticks: number; speed: number; done: boolean } | null;
@@ -141,6 +144,9 @@ let effects: Effects | null = null;
 let orders: OrderView | null = null;
 let missionView: MissionView | null = null;
 /** Mission picked on the start screen or in the link (?mission=): "auto" = what fits the place. */
+// realism enrichment: ?enrich=0 shows the plain level (for side-by-side checks); ?enrichBase=… points at another copy
+const enrichOn = new URLSearchParams(location.search).get("enrich") !== "0";
+const enrichBase = new URLSearchParams(location.search).get("enrichBase") ?? ENRICH_BASE;
 let missionChoice: string = (() => { const m = new URLSearchParams(location.search).get("mission"); return isMissionType(m) ? m : "auto"; })();
 let closeEnd: (() => void) | null = null;
 /** M11: the campaign (localStorage) and the tile the current level counts for (null = free play). */
@@ -150,7 +156,7 @@ let paused = false;
 let endIn = -1; // seconds until the end screen shows (lets the last effects play)
 /** What is on screen now – for Retry and the share link. */
 type TerrainRelief = Pick<Relief, "stepM" | "heights" | "reliefM">;
-let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number; mission: MissionType; ref: Replay["level"]; relief?: TerrainRelief } | null = null;
+let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number; mission: MissionType; ref: Replay["level"]; relief?: TerrainRelief; enrichment?: Enrichment } | null = null;
 const world = new Group();
 const keys = new Set<string>();
 let firing = false;
@@ -334,6 +340,9 @@ interface Trip {
   relief?: TerrainRelief;
   terrainDone: boolean;
   dataAt: number;
+  /** Realism enrichment for real places (render only); `enrichDone` once known or given up. */
+  enrichment?: Enrichment | null;
+  enrichDone: boolean;
   ready: boolean;
   failed: boolean;
 }
@@ -446,7 +455,7 @@ function toStart() {
     sound.detach();
     sound.setScene("flight");
     trip = {
-      kind: "ascend", map, status: null, o, seed, data, ready: true, failed: false, terrainDone: true, dataAt: 0, load: () => Promise.resolve(data),
+      kind: "ascend", map, status: null, o, seed, data, ready: true, failed: false, terrainDone: true, enrichDone: true, dataAt: 0, load: () => Promise.resolve(data),
       flight: new Flight({ kind: "ascend", target: { lat: o.lat, lon: o.lon }, fromPose: { fx: f.x, fz: f.z, dist: rig.currentDistance, pitch: rig.pitchRad, yaw: rig.yawRad }, timeFactor }),
     };
     mode = "flight";
@@ -484,12 +493,14 @@ function fly(c: LocationChoice, seed = 1, kind: "dive" | "short" = "dive", load?
   sound.setScene("flight");
   const t: Trip = {
     kind, map, status, o, seed, data: null, ready: false, failed: false, terrainDone: !!relief, dataAt: 0, ...(relief ? { relief } : {}),
+    enrichDone: !!load || !enrichOn,
     load: load ?? (() => fetchOverpass(lat, lon, c.sizeM, {
       cache, onStatus: (m) => status.step(m), postProcess: (d) => trimOsm(d, lat, lon, c.sizeM),
     }).then((r) => r.data)),
     flight: new Flight({ kind, target: { lat, lon }, from: { lat: globe.lat, lon: globe.lon, altM: globe.altM }, timeFactor }),
   };
   trip = t;
+  if (!t.enrichDone) loadEnrichment(lat, lon, c.sizeM, enrichBase).then((e) => { t.enrichment = e; t.enrichDone = true; });
   mode = "flight";
   debug.state = "flying";
   startFetch(t);
@@ -525,12 +536,14 @@ function loadFixture(name: string) {
 }
 
 /** Generate + build the level (hidden, flat). Called while hovering so the hitch happens over a still view. */
-function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief?: TerrainRelief, mission?: MissionType) {
+function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief?: TerrainRelief, mission?: MissionType, enrichment?: Enrichment | null) {
   const gen = generateLevel(data, { ...o, seed });
   const type: MissionType = pendingReplay?.mission ?? mission ?? (isMissionType(missionChoice) ? missionChoice : autoMission(gen.level));
   const fixture = /^Fixture: (.*)$/.exec(o.name)?.[1];
   const ref: Replay["level"] = fixture ? { fixture, seed } : { lat: o.lat, lon: o.lon, sizeM: o.sizeM, name: o.name, seed };
-  current = { data, o, seed, mission: type, ref, ...(relief ? { relief } : {}) };
+  current = { data, o, seed, mission: type, ref, ...(relief ? { relief } : {}), ...(enrichment ? { enrichment } : {}) };
+  if (enrichment) gen.level.enrichment = enrichment;
+  debug.enriched = enrichment ? gen.level.buildings.filter((b) => (enrichment.buildings[b.id]?.confidence ?? 0) >= MIN_CONFIDENCE).length : 0;
   // M11: real places belong to the campaign (the first one played becomes home); fixtures and replays never do
   campaignTile = null;
   if (!fixture && !pendingReplay && gen.level.meta.tileId) {
@@ -587,6 +600,7 @@ function startPlaying() {
   hud?.remove();
   hud = showHud(ui, {
     name: lv.meta.name,
+    credit: enrichmentCredit(lv.enrichment),
     onMenu: toStart,
     reportText: () => `Not on my street: Alien Invasion – bad map report\nPlace: ${lv.meta.name}\nlat=${lv.meta.lat} lon=${lv.meta.lon} size=${lv.meta.sizeM} seed=${lv.meta.seed}\nAt: x=${g.squad.leader.pos.x.toFixed(1)} z=${g.squad.leader.pos.z.toFixed(1)}\nURL: ${location.href}`,
   });
@@ -612,9 +626,9 @@ function startPlaying() {
 /** One frame of the flight. */
 function updateTrip(t: Trip, dt: number) {
   // Build the level while hovering at scanning height (the frame hitch is hidden there).
-  if (t.data && !t.ready && !t.failed && t.flight.phase === "hover" && (t.terrainDone || performance.now() - t.dataAt > 5000)) {
+  if (t.data && !t.ready && !t.failed && t.flight.phase === "hover" && ((t.terrainDone && t.enrichDone) || performance.now() - t.dataAt > 5000)) {
     try {
-      const gen = prepareLevel(t.data, t.o, t.seed, t.relief);
+      const gen = prepareLevel(t.data, t.o, t.seed, t.relief, undefined, t.enrichment);
       const sp = gen.level.spawns.player;
       t.flight.setSpawn({ x: sp[0], z: sp[1] });
       world.scale.y = 0.001;
@@ -661,7 +675,7 @@ function retry() {
   if (!current) return toStart();
   const c = current;
   teardownLevel();
-  prepareLevel(c.data, c.o, c.seed, c.relief, c.mission);
+  prepareLevel(c.data, c.o, c.seed, c.relief, c.mission, c.enrichment);
   startPlaying();
 }
 
