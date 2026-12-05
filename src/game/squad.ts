@@ -224,7 +224,9 @@ export class Squad {
         m.moving = false;
         if (m.holdPos && Math.hypot(m.holdPos.x - m.pos.x, m.holdPos.z - m.pos.z) > 0.6) this.walkToward(m, m.holdPos, this.speedOf(m), dt);
       }
-      const shot = this.autoFire(m, aliens, turnK, dt);
+      // Following the leader = only the leader shoots (2026-12-05). Holding / on move orders / an ordered target: they fire.
+      const following = this.mode === "follow" && !m.holdPos && !m.orders.length;
+      const shot = this.autoFire(m, aliens, turnK, dt, following && !S.followersFire);
       if (shot) shots.push(shot);
     }
 
@@ -247,7 +249,7 @@ export class Squad {
   }
 
   /** Inactive members: in a fight, turn to the nearest visible alien in range and shoot when lined up. */
-  private autoFire(m: Soldier, aliens: Alien[], turnK: number, dt: number): ShotResult | null {
+  private autoFire(m: Soldier, aliens: Alien[], turnK: number, dt: number, onlyOrdered = false): ShotResult | null {
     let target: Alien | null = null, best = Infinity;
     let ordered = false;
     // An ordered target is engaged whenever possible – even while sneaking (that's a deliberate choice).
@@ -257,7 +259,7 @@ export class Squad {
       else if (a.visible && Math.hypot(a.pos.x - m.pos.x, a.pos.z - m.pos.z) <= m.weapon.rangeM * 0.9
         && lineOfSight(this.grid, [m.pos.x, m.pos.z], [a.pos.x, a.pos.z], BLOCK_SIGHT)) { target = a; ordered = true; }
     }
-    if (!target && this.combatFor <= 0) return null;
+    if (!target && (this.combatFor <= 0 || onlyOrdered)) { if (onlyOrdered) m.reactTarget = null; return null; }
     if (!target) for (const a of aliens) {
       if (!a.alive || !a.visible) continue;
       const d = Math.hypot(a.pos.x - m.pos.x, a.pos.z - m.pos.z);

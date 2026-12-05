@@ -42,6 +42,7 @@ describe("fireWeapon", () => {
   it("hits an alien in the open and is stopped by a wall", () => {
     const open = openGrid();
     const a = alienAt(0, 20);
+    a.hp = 30; // wounded – one Longbow round finishes it (a fresh drone takes several since 2026-12-05)
     const r = fireWeapon(open, { x: 0, z: 0 }, 0, WEAPONS.longbow, 1, [a], fixed);
     expect(r.hits).toBe(1);
     expect(r.kills).toBe(1);
@@ -139,11 +140,15 @@ describe("Squad", () => {
     expect(fired).toBeLessThanOrEqual(Math.ceil(7 / WEAPONS.longbow.fireInterval));
   });
 
-  it("inactive members only return fire once the squad is fighting", () => {
+  it("inactive members only return fire once the squad is fighting – and only when holding, not while following", () => {
     const s = new Squad(openGrid(200), [0, 0], 0, fixed);
     const a = alienAt(0, -12);
     run(s, 2, idle, [a]);
     expect(a.hp).toBe(a.maxHp); // stealth: nobody shoots on their own
+    s.combatFor = 5;
+    run(s, 2, idle, [a]);
+    expect(a.hp).toBe(a.maxHp); // following: only the leader shoots
+    s.toggleMode(); // hold
     s.combatFor = 5;
     run(s, 2, idle, [a]);
     expect(a.hp).toBeLessThan(a.maxHp);

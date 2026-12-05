@@ -129,3 +129,9 @@ In the report table: random 15 #1 (stealth bot stuck), random 1 #13 (21-second w
 
 ### Next step
 Sweep follower auto-fire (`squad.reactionSeconds`, follower accuracy) → change tuning.ts → re-run the bots. Fix the stealth bot's endless waiting and the "no walkable area" levels.
+
+## Follow-up 2026-12-05 (morning): harder aliens
+
+On request: following squad members no longer shoot (only the leader), and the aliens got tougher – see DECISIONS.md.
+Bots on 25 levels × 4 seeds: novice 22 % · aggressive 68 % · stealth 58 % · tactical 80 % (was ~98–100 % for all).
+Still open: aggressive slightly above target, stealth slightly below (partly bot timeouts), median mission 2.4 min.

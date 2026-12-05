@@ -220,3 +220,16 @@ Choices made while building the demo, and why. Newest at the bottom.
   stealth bonus, a recruit when ≥ 2 neighbours were rescued. Spending them is a later milestone.
 - Campaign map: 9 × 9 tiles around home, colour + icon + label legend (freed ✔, unlocked ▶, alien-held ✖ hatched,
   fog), click a freed/unlocked tile to fly there; "New campaign…" resets.
+
+## Harder aliens + only the leader shoots while following (2026-12-05, user request)
+- The night's bots showed the game was trivial: the two followers' auto-fire killed every alien within ~2 s.
+- **Following members hold fire** (`tuning.squad.followersFire = false`). They still fire when the squad is in
+  hold mode (H), when they walk move orders, and at a target you ordered in tactical pause – those are deliberate
+  choices by the player.
+- **Aliens, bot-tuned** (fixtures × 4 seeds, 9 variants tried, see `playtest-report/t*`): drone hp 60→180,
+  damage 8→28; brute hp 180→480, damage 26→55; hit chance 0.75/0.25→0.85/0.4; 12–20→18–26 aliens; detection decays
+  faster (0.12→0.2/s) so breaking line of sight still works for sneaky players.
+- Result on 25 levels × 4 seeds (2 000 runs): novice 22 %, aggressive 68 %, stealth 58 %, tactical 80 % win
+  (targets 20–40 / 40–60 / 60–80 / 70–90; before: ~98–100 % for all). Aggressive is still a bit high and stealth a
+  bit low – the stealth bot itself times out a lot, so that number is partly the bot. Median mission time is still
+  short (2.4 min): that is about objective distance, not alien strength.

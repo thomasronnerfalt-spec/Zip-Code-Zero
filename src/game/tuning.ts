@@ -33,6 +33,7 @@ export const tuning = {
     // Inactive members only open fire once the squad is in a fight (so they don't ruin stealth).
     combatMemorySeconds: 10,
     autoFireAimToleranceDeg: 12,
+    followersFire: false, // following members hold fire – only the leader shoots (holding / ordered members still fire)
     reactionSeconds: 0.8, // followers wait this long on a new target before firing (M9: was instant)
     orderedReactionSeconds: 0.3, // ...shorter for a target you ordered in tactical pause
   },
@@ -45,38 +46,38 @@ export const tuning = {
   },
   aliens: {
     dissolveSeconds: 0.9,
-    countMin: 12, // aliens per level (was 8–15 before the 2026-12-04 "more enemies" request) ...
-    countMax: 20, // ... small maps may get fewer, but never under countFloor
+    countMin: 18, // aliens per level (8–15 → 12–20 on 2026-12-04 → 18–26 on 2026-12-05 "harder aliens", bot-tuned) ...
+    countMax: 26, // ... small maps may get fewer, but never under countFloor
     countFloor: 8,
     bruteShare: 0.3, // fraction of aliens that are brutes (the ones nearest the objective)
     repathSeconds: 0.8,
     pathBudgetPerFrame: 3, // max A* searches per frame for everyone
     drone: {
-      hp: 60, radius: 0.7,
+      hp: 180, radius: 0.7, // ×3 on 2026-12-05 (was 60): with only the leader shooting, a drone is a real fight
       patrolSpeed: 1.6, investigateSpeed: 2.2, chaseSpeed: 3.6,
       visionRange: 18, visionHalfAngleDeg: 50,
-      attackRange: 20, keepDistance: 9, damage: 8, attackInterval: 1.1,
+      attackRange: 20, keepDistance: 9, damage: 28, attackInterval: 1.1, // damage was 8
       callRadius: 30, // alert shriek: alerts other aliens this close
     },
     brute: {
-      hp: 180, radius: 0.95,
+      hp: 480, radius: 0.95, // was 180
       patrolSpeed: 1.2, investigateSpeed: 1.8, chaseSpeed: 3.0,
       visionRange: 14, visionHalfAngleDeg: 40,
-      attackRange: 2.0, keepDistance: 0, damage: 26, attackInterval: 1.4,
+      attackRange: 2.0, keepDistance: 0, damage: 55, attackInterval: 1.4, // damage was 26
       callRadius: 15, // roar
     },
     patrolPoints: 4, // waypoints per drone route
     patrolRadius: 28, // meters around the spawn
     patrolWaitSeconds: 2.5,
     guardTurnSeconds: 4, // brutes on guard look the other way this often
-    hitChanceNear: 0.75, // alien shot hit chance at 0 m ...
-    hitChanceFar: 0.25, // ... and at attackRange
+    hitChanceNear: 0.85, // alien shot hit chance at 0 m ... (was 0.75)
+    hitChanceFar: 0.4, // ... and at attackRange (was 0.25)
     hitChanceCoverFactor: 0.5, // crouched behind low cover
   },
   stealth: {
     detectRate: 1.1, // detection meter per second at medium distance, standing, cone centre
     suspiciousAt: 0.35, // meter level that makes an alien investigate
-    decayPerSecond: 0.12,
+    decayPerSecond: 0.2, // was 0.12: break line of sight and they calm down faster (helps the sneaky player)
     crouchFactor: 0.45,
     movingFactor: 1.25,
     stillFactor: 0.8,
