@@ -280,4 +280,19 @@ Choices made while building the demo, and why. Newest at the bottom.
 - Bug caught before push: a GLSL local named `flat` (a reserved word) broke the facade shader and every wall vanished;
   the e2e fixture tests' console-error check would have caught it.
 - Final bots on all fixtures: novice 24 / aggressive 74 / stealth 54 / tactical 90 %, 0 errors (before: 23/72/55/89).
-- Pack ids follow docs/regional-style-packs.md; their city halves (us-downtown, paris etc.) are still to come.
+- Pack ids follow docs/regional-style-packs.md; their city halves followed the same day (next section).
+
+## City centres around the world (2026-12-05, user: "kör stadskärnor också")
+- City packs for every region: `us-downtown` (red/brown brick and limestone mid-rises; buildings ≥ 30 m get a glass
+  curtain wall with a mullion grid and grey roofs instead of copper), `uk-city` (yellow stock, red and dark red brick
+  with white sash frames, slate roofs), `med-city` (ochre/terracotta/cream render with green shutters, terracotta on
+  low houses) and `euro-city` (cream limestone, tall French windows, rusticated ground floor, iron balconies on the
+  2nd and top floor, grey zinc roofs with dormers).
+- New region `eu` (continental Europe north of the Mediterranean box: France, Benelux, Germany, the Alps, Czechia,
+  Poland, inland Balkans north of 43°). One shared pack for now instead of separate Paris/German/Dutch packs – the
+  cream-stone look reads right in Paris and is acceptable for Berlin/Vienna; split it later if wanted. eu has no
+  villa pack and uses the default plot mix (same random draws), so Paris/Berlin maps and replays are unchanged.
+  Denmark still has no region.
+- Kerb details (render only, never block): fire hydrants (US), rows of bollards (UK, EU), potted plants (Med), bike
+  racks (EU, Nordic). Stone-city wire lamps stay Nordic only. North American roads get yellow centre lines.
+- Everything is render-only: bots on all fixtures unchanged at novice 24 / aggressive 74 / stealth 54 / tactical 90 %.

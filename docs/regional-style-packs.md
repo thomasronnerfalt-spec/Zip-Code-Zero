@@ -47,6 +47,11 @@ Each pack is a data file (`src/render/styles/<id>.json`), so new regions can be 
    halves are still to come). Each has its own eras (`eras` + `eraMix` in the JSON), plot boundaries
    (`PLOT_STYLES` in mapgen/plots.ts) and villa-street treatment. Screenshots: Levittown, Pasadena, Stoneleigh,
    Leeds, Sant Cugat, Torrelodones.
+   **2026-12-05: city packs `us-downtown`, `uk-city`, `med-city`, `euro-city`** – `euro-city` is a first,
+   shared stand-in for `paris-haussmann` / `german-altbau` across continental Europe (new region `eu`). New facade
+   patterns: cut stone with iron balconies (9), render with shutters (10), glass curtain wall (11, US towers ≥ 30 m).
+   Kerb details: hydrants (US), bollards (UK, EU), potted plants (Med), bike racks (EU). Screenshots: Chicago Loop,
+   Back Bay, Islington, York, Eixample, Trastevere, Marais, Prenzlauer Berg.
 2. `us-suburb` + `us-downtown` (biggest Steam market).
 3. `uk-terrace`, `paris-haussmann`, `german-altbau`, `mediterranean`.
 4. The rest.

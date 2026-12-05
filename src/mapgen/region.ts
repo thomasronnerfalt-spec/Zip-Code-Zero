@@ -1,11 +1,12 @@
 // Coarse region lookup from lat/lon (no network, no geocoder): enough to pick a regional style pack and plot style.
 // Deliberately rough boxes – a wrong pick only changes the look (and how villa plots are fenced), never the rules.
-export type Region = "nordic" | "na" | "uk" | "med";
+export type Region = "nordic" | "na" | "uk" | "med" | "eu";
 
 /**
  * nordic: Sweden, Norway, Finland (Denmark is left to a later `danish-brick` pack).
  * na: USA + Canada suburbs. uk: Great Britain + Ireland. med: Mediterranean Europe (Iberia, south France, Italy,
- * Adriatic coast, Greece, Cyprus, Malta).
+ * Adriatic coast, Greece, Cyprus, Malta). eu: the rest of continental Europe (France, Benelux, Germany, the Alps,
+ * Czechia, Poland …) – only a city pack so far; villa areas there keep the default look.
  */
 export function regionOf(lat: number, lon: number): Region | undefined {
   const denmark = lat >= 54.5 && lat <= 57.8 && lon >= 8 && lon <= 12.75 || (lat >= 54.95 && lat <= 55.35 && lon >= 14.6 && lon <= 15.25);
@@ -24,8 +25,9 @@ export function regionOf(lat: number, lon: number): Region | undefined {
     const morocco = lat < 35.95 && lon < -1.8;
     const balkansInland = lon > 19.6 && lat > 41.9;
     const crete = lat < 35.7 ? lon > 23.4 && lon < 26.4 : true;
-    if (northAfrica || morocco || balkansInland || !crete) return undefined;
-    return "med";
+    if (northAfrica || morocco || !crete) return undefined;
+    if (!balkansInland) return "med";
   }
+  if (lat >= 43 && lat <= 55.1 && lon >= -5 && lon <= 24.5) return "eu";
   return undefined;
 }

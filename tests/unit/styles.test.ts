@@ -7,13 +7,13 @@ import { PLOT_STYLES } from "../../src/mapgen/plots";
 const b = (o: Partial<Building>): Building => ({ id: "b", polygon: [[0, 0], [10, 0], [10, 8], [0, 8]], heightM: 7, kind: "residential", ...o });
 
 describe("regional style packs", () => {
-  it("coarse region lookup: Swedish/Norwegian/Finnish places are nordic, Denmark and Paris are not", () => {
+  it("coarse region lookup: Swedish/Norwegian/Finnish places are nordic, Denmark is not", () => {
     expect(regionOf(59.3251, 18.0706)).toBe("nordic"); // Gamla stan
     expect(regionOf(59.9139, 10.7522)).toBe("nordic"); // Oslo
     expect(regionOf(60.1699, 24.9384)).toBe("nordic"); // Helsinki
     expect(regionOf(55.6050, 13.0038)).toBe("nordic"); // Malmö
     expect(regionOf(55.6761, 12.5683)).toBeUndefined(); // Copenhagen
-    expect(regionOf(48.8566, 2.2945)).toBeUndefined();
+    expect(regionOf(48.8566, 2.2945)).toBe("eu"); // Paris
   });
 
   it("picks villa for small houses, stone city for blocks; explicit building=* types win; none outside the region", () => {
@@ -45,7 +45,10 @@ describe("regional style packs", () => {
     expect(regionOf(36.8, 10.18)).toBeUndefined(); // Tunis
     expect(regionOf(35.77, -5.8)).toBeUndefined(); // Tangier
     expect(regionOf(42.7, 23.32)).toBeUndefined(); // Sofia
-    expect(regionOf(52.52, 13.4)).toBeUndefined(); // Berlin
+    expect(regionOf(52.52, 13.4)).toBe("eu"); // Berlin
+    expect(regionOf(48.21, 16.37)).toBe("eu"); // Vienna
+    expect(regionOf(44.84, -0.58)).toBe("eu"); // Bordeaux
+    expect(regionOf(43.3, 5.37)).toBe("med"); // Marseille
   });
 
   it("each region has a villa pack with eras and a valid era mix", () => {
@@ -60,6 +63,19 @@ describe("regional style packs", () => {
       if (mix.row) expect(p.eras![mix.row]).toBeDefined();
     }
     expect(new Set(STYLE_PACKS.map((p) => p.id)).size).toBe(STYLE_PACKS.length);
+  });
+
+  it("each region has a city pack; US high-rises get the glass look", () => {
+    for (const [region, id] of [["nordic", "nordic-stone-city"], ["na", "us-downtown"], ["uk", "uk-city"], ["med", "med-city"], ["eu", "euro-city"]] as const) {
+      const p = pickPack(region, b({ heightM: 20, style: { type: "apartments" } }), 900)!;
+      expect(p.id).toBe(id);
+      expect(p.context).toBe("city");
+      expect(p.street.length).toBeGreaterThan(0);
+    }
+    expect(pickPack("eu", b({}), 80)).toBeNull(); // no continental villa pack yet
+    const dt = STYLE_PACKS.find((p) => p.id === "us-downtown")!;
+    expect(dt.tall?.facadeStyle).toBe("glass");
+    expect(PLOT_STYLES.eu).toEqual(PLOT_STYLES.default); // same plots (and RNG draws) as before the region existed
   });
 
   it("plot boundary mixes add up per region", () => {

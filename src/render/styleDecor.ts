@@ -1,8 +1,9 @@
 // Street details from the regional style packs (render only – they never block movement or sight, so gameplay and
 // replays are identical with or without them). nordic-villa: mailboxes, flagpoles, trampolines behind houses.
-// nordic-stone-city: street lamps hung on wires across the street, bike racks on the pavement.
+// nordic-stone-city: street lamps hung on wires across the street, bike racks on the pavement. Other city packs:
+// fire hydrants (us-downtown), bollards (uk-city, euro-city), potted plants (med-city).
 import {
-  BoxGeometry, BufferGeometry, CylinderGeometry, Group, InstancedMesh, MeshToonMaterial, Object3D,
+  BoxGeometry, BufferGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, MeshToonMaterial, Object3D,
   TorusGeometry,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -15,7 +16,8 @@ import type { StylePack } from "./styles";
 type Ground = (x: number, z: number) => number;
 type Spot = { x: number; z: number; rotY: number };
 
-const MAX = { mailboxes: 300, flagpoles: 120, trampolines: 60, wires: 80, racks: 60 };
+const MAX = { mailboxes: 300, flagpoles: 120, trampolines: 60, wires: 80, racks: 60, hydrants: 80, bollards: 80, planters: 80 };
+const KERB_ITEMS = ["bikeRacks", "hydrants", "bollards", "planters"] as const;
 
 export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs: (StylePack | null)[]): { group: Group; dispose(): void } {
   const group = new Group();
@@ -39,6 +41,7 @@ export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs:
   };
 
   const mailboxes: Spot[] = [], flagpoles: Spot[] = [], trampolines: Spot[] = [], wires: (Spot & { span: number })[] = [], racks: Spot[] = [];
+  const hydrants: Spot[] = [], bollards: Spot[] = [], planters: Spot[] = [];
 
   // ---- villas ----
   level.buildings.forEach((b, i) => {
@@ -77,7 +80,7 @@ export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs:
     }
   });
 
-  // ---- stone city: wires with lamps across streets, bike racks ----
+  // ---- city packs: wires with lamps across streets; one kerb item every so often (bike rack, hydrant, …) ----
   const cityRoads = level.roads.filter((r) => !r.bridge && r.widthM >= 5 && r.kind !== "rail" && r.kind !== "motorway");
   for (const r of cityRoads) {
     let acc = 14, side = 1;
@@ -89,18 +92,25 @@ export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs:
       for (; acc < len; acc += 26) {
         const px = a[0] + ux * acc, pz = a[1] + uz * acc;
         // city blocks on both sides, close to the street?
-        const hit = (sg: number) => { for (let d = r.widthM / 2 + 1; d < r.widthM / 2 + 9; d += 1) { const p = packAt(px + nx * d * sg, pz + nz * d * sg); if (p) return p.context === "city" && p.street.includes("wireLamps") ? d : -1; } return -1; };
-        const dl = hit(1), dr = hit(-1);
-        if (dl > 0 && dr > 0 && wires.length < MAX.wires) {
-          const mid = (dl - dr) / 2;
-          wires.push({ x: px + nx * mid, z: pz + nz * mid, rotY: Math.atan2(nx, nz), span: dl + dr });
+        const hit = (sg: number) => { for (let d = r.widthM / 2 + 1; d < r.widthM / 2 + 9; d += 1) { const p = packAt(px + nx * d * sg, pz + nz * d * sg); if (p) return p.context === "city" ? { d, p } : null; } return null; };
+        const L = hit(1), R = hit(-1);
+        if (L && R && L.p.street.includes("wireLamps") && R.p.street.includes("wireLamps") && wires.length < MAX.wires) {
+          const mid = (L.d - R.d) / 2;
+          wires.push({ x: px + nx * mid, z: pz + nz * mid, rotY: Math.atan2(nx, nz), span: L.d + R.d });
         }
-        if ((dl > 0 || dr > 0) && racks.length < MAX.racks && hash2(px, pz) < 0.35) {
-          const sg = dl > 0 && (dr < 0 || side > 0) ? 1 : -1;
+        if ((L || R) && hash2(px, pz) < 0.35) {
+          const sg = L && (!R || side > 0) ? 1 : -1;
           side = -side;
+          const kinds = (sg > 0 ? L : R)!.p.street.filter((k) => (KERB_ITEMS as readonly string[]).includes(k));
+          const kind = kinds[Math.floor(hash2(pz, px) * kinds.length)];
           const d = r.widthM / 2 + 1.1;
           const x = px + nx * d * sg, z = pz + nz * d * sg;
-          if (free(x, z) && free(x + ux * 1.5, z + uz * 1.5) && free(x - ux * 1.5, z - uz * 1.5)) racks.push({ x, z, rotY: Math.atan2(ux, uz) });
+          const rotY = Math.atan2(ux, uz);
+          const along = (k: number) => free(x + ux * k, z + uz * k);
+          if (kind === "bikeRacks" && racks.length < MAX.racks && along(0) && along(1.5) && along(-1.5)) racks.push({ x, z, rotY });
+          else if (kind === "hydrants" && hydrants.length < MAX.hydrants && along(0)) hydrants.push({ x, z, rotY });
+          else if (kind === "bollards" && bollards.length < MAX.bollards && along(0) && along(1.3) && along(-1.3)) bollards.push({ x, z, rotY });
+          else if (kind === "planters" && planters.length < MAX.planters && along(0)) planters.push({ x, z, rotY });
         }
       }
       acc -= len;
@@ -152,5 +162,12 @@ export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs:
   place(merge([-1.2, -0.6, 0, 0.6, 1.2].map((z) => at(new TorusGeometry(0.38, 0.035, 4, 10, Math.PI), 0, 0.02, z))), 0x8a9099, racks);
   const bike = (z: number) => [at(new TorusGeometry(0.32, 0.04, 4, 12), -0.5, 0.34, z), at(new TorusGeometry(0.32, 0.04, 4, 12), 0.5, 0.34, z), at(new BoxGeometry(1.0, 0.05, 0.05), 0, 0.62, z)];
   place(merge([...bike(-0.9), ...bike(0.3)]), 0x2f3338, racks);
+  // fire hydrant: squat red body, dome cap, side nozzles
+  place(merge([at(new CylinderGeometry(0.16, 0.19, 0.62, 8), 0, 0.31, 0), at(new CylinderGeometry(0.06, 0.18, 0.16, 8), 0, 0.7, 0), at(new BoxGeometry(0.52, 0.1, 0.1), 0, 0.42, 0)]), 0xc23b2f, hydrants);
+  // three black bollards in a row along the kerb
+  place(merge([-1.2, 0, 1.2].map((zz) => at(new CylinderGeometry(0.09, 0.11, 0.95, 8), 0, 0.47, zz))), 0x2f3338, bollards);
+  // terracotta pot + shrub
+  place(at(new CylinderGeometry(0.42, 0.32, 0.6, 10), 0, 0.3, 0), 0xc06a45, planters);
+  place(at(new IcosahedronGeometry(0.55, 0), 0, 1.0, 0), 0x6f9a5a, planters);
   return { group, dispose: () => disposables.forEach((d) => d.dispose()) };
 }

@@ -1,0 +1,16 @@
+{
+  "id": "med-city",
+  "name": "Mediterranean old town",
+  "regions": ["med"],
+  "context": "city",
+  "facades": ["#e8c48a", "#e3b07a", "#d98c5f", "#f0dcb4", "#efe2c8", "#e9c9a0", "#f2d6c2", "#d7b98c"],
+  "trim": "#f7f2e6",
+  "facadeStyle": "shutters",
+  "roofsFlat": ["#d9cfbf", "#cfc4b2", "#c8bba6"],
+  "roofsPitched": ["#c0643e", "#b55a38", "#c97350"],
+  "roofsLandmark": ["#c0643e", "#7fb5a0"],
+  "roofShape": "flat",
+  "dormers": false,
+  "street": ["planters"],
+  "notes": "Rendered 4–6 storey blocks in ochre, terracotta, sand and cream with green shutters beside every window; terracotta tiles on the lower houses, pale flat roofs on the blocks; potted plants on the pavement."
+}

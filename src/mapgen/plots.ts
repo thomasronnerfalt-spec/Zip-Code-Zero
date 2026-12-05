@@ -40,7 +40,9 @@ export const PLOT_STYLES: Record<Region | "default", PlotStyle> = {
   uk: { street: [["wall", 0.5], ["hedge", 0.38], ["open", 0.12]], side: [["fence", 0.65], ["hedge", 0.35]], sideGap: 0.4 },
   // Mediterranean: rendered walls all round, the odd railing
   med: { street: [["wall", 0.85], ["fence", 0.1], ["open", 0.05]], side: [["wall", 0.8], ["hedge", 0.2]], sideGap: 0.45 },
-  // elsewhere: unchanged from before regions existed (same mix as nordic), so those levels and replays stay the same
+  // continental Europe and elsewhere: unchanged from before regions existed (same mix as nordic), so those levels
+  // and replays stay the same
+  eu: { street: [["hedge", 0.55], ["fence", 0.3], ["open", 0.15]], side: [["hedge", 0.5], ["fence", 0.5]], sideGap: 0.4 },
   default: { street: [["hedge", 0.55], ["fence", 0.3], ["open", 0.15]], side: [["hedge", 0.5], ["fence", 0.5]], sideGap: 0.4 },
 };
 const pickMix = (v: number, m: Mix): PlotEdge => { let acc = 0; for (const [k, w] of m) { acc += w; if (v < acc) return k; } return m[m.length - 1]![0]; };

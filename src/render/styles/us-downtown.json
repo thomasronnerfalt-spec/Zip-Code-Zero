@@ -1,0 +1,17 @@
+{
+  "id": "us-downtown",
+  "name": "North American downtown",
+  "regions": ["na"],
+  "context": "city",
+  "facades": ["#a9543f", "#9a4b3a", "#b8664a", "#8e4636", "#c99a74", "#d8c3a0", "#bdb5a8", "#cfc6b6"],
+  "trim": "#efe8dc",
+  "facadeStyle": "brick",
+  "roofsFlat": ["#6b6f75", "#7a7e84", "#5f6368"],
+  "roofsPitched": ["#5d636b", "#4f545b"],
+  "roofsLandmark": ["#7fb5a0", "#86bba6"],
+  "roofShape": "flat",
+  "dormers": false,
+  "street": ["hydrants"],
+  "tall": { "minHeightM": 30, "facades": ["#8fb0c4", "#9bb7c9", "#7fa0b6", "#a9bfcc", "#b7c2c6", "#6f8ea3"], "facadeStyle": "glass", "roofs": ["#5f6368", "#6b6f75"] },
+  "notes": "Red and brown brick walk-ups and warehouses, limestone and concrete mid-rises; glass curtain-wall towers above ~10 storeys; flat tar roofs; fire hydrants on the sidewalk and yellow centre lines."
+}

@@ -36,7 +36,7 @@ export interface BuildingsView {
  * (gabled/hipped, from roof:shape or for small rectangular houses), flat roofs with rooftop boxes, chimneys.
  * Windows and the plinth are painted in the shader from a per-vertex `facade` attribute (no extra geometry).
  */
-const FACADE_CODE: Record<import("./villaEra").FacadeKind, number> = { render: 5, wood: 6, brick: 7, siding: 8 };
+const FACADE_CODE: Record<import("./villaEra").FacadeKind, number> = { render: 5, wood: 6, brick: 7, siding: 8, stone: 9, shutters: 10, glass: 11 };
 
 export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground, region?: Region, fronts?: Map<number, [number, number]>): BuildingsView {
   const geoms: BufferGeometry[] = [], edges: BufferGeometry[] = [];
@@ -64,7 +64,10 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     packs.push(pack);
     const era = eraOf[i];
     const look: EraLook | null = era && pack?.eras ? pack.eras[era] ?? null : null;
+    // city packs with a high-rise look (US downtown glass towers)
+    const tall = !look && pack?.tall && b.heightM >= pack.tall.minHeightM && b.kind !== "church" ? pack.tall : null;
     if (look) wall.setStyle(look.facades[Math.floor(v * look.facades.length)]!);
+    else if (tall) wall.setStyle(tall.facades[Math.floor(v * tall.facades.length)]!);
     else if (pack) wall.setStyle(pack.facades[Math.floor(v * pack.facades.length)]!);
     else { const facades = FACADES[b.kind]; wall.setHex(facades[Math.floor(v * facades.length)]!); }
     // explicit OSM colour wins in a style pack (kept slightly soft so it still sits in the toy palette)
@@ -87,7 +90,7 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     if (look) tops[tops.length - 1] = Math.max(roofTop, eave);
 
     if (pack) {
-      const pal = look ? look.roofs : isLandmark(b) ? pack.roofsLandmark : pitched ? pack.roofsPitched : pack.roofsFlat;
+      const pal = look ? look.roofs : tall ? tall.roofs : isLandmark(b) ? pack.roofsLandmark : pitched ? pack.roofsPitched : pack.roofsFlat;
       roof.setStyle(pal[Math.floor(hash2(v, 3) * pal.length)]!);
       if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(tmp, 0.85);
       const hsl = { h: 0, s: 0, l: 0 };
@@ -107,7 +110,7 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     const n = g.attributes.position!.count;
     const col = new Float32Array(n * 3), fac = new Float32Array(n * 4);
     const uv = g.attributes.uv!, pos = g.attributes.position!;
-    const style = look ? FACADE_CODE[look.facadeStyle] : b.heightM < 4.2 ? 4 : pack && (b.kind === "residential" || b.kind === "other" || b.kind === "commercial") ? FACADE_CODE[pack.facadeStyle] : STYLE[b.kind];
+    const style = look ? FACADE_CODE[look.facadeStyle] : tall ? FACADE_CODE[tall.facadeStyle] : b.heightM < 4.2 ? 4 : pack && (b.kind === "residential" || b.kind === "other" || b.kind === "commercial") ? FACADE_CODE[pack.facadeStyle] : STYLE[b.kind];
     for (const grp of g.groups) {
       const side = grp.materialIndex === 1;
       const c = side ? wall : roof;
@@ -145,7 +148,7 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
         const cx = obb.cx + obb.ux * s + obb.vx * obb.W * 0.35, cz = obb.cz + obb.uz * s + obb.vz * obb.W * 0.35;
         chimneys.push(new Matrix4().compose(new Vector3(cx, roofTop - roofH * 0.2, cz), new Quaternion(), new Vector3(0.7, roofH * 0.6 + 1.2, 0.7)));
       }
-    } else if (pack?.dormers && b.heightM > 9 && !isLandmark(b)) {
+    } else if (pack?.dormers && !tall && b.heightM > 9 && !isLandmark(b)) {
       // sheet-metal roof with dormers: small boxes standing on the roof just inside each long-ish edge
       const dc = roof.clone().offsetHSL(0, 0, 0.05);
       const front = new Color(0xf7f4ec);
@@ -255,10 +258,19 @@ if (vFacade.w > -0.5) {
   int style = int(vFacade.w + 0.5);
   if (h < 0.6) diffuseColor.rgb *= 0.8; // plinth
   else if (h < 0.75) diffuseColor.rgb *= 0.92;
+  else if (style == 11) {
+    // glass curtain wall: mullion grid, darker spandrel band per floor, a light sheen toward the top
+    float gy = fract((h - 0.2) / 3.6), gx = fract(u / 1.6);
+    if (gy < 0.22) diffuseColor.rgb *= 0.8;
+    if (gx < 0.05 || gy < 0.04) diffuseColor.rgb = vec3(0.62, 0.65, 0.68);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.95, 1.0), 0.12 * clamp(h / max(eave, 1.0), 0.0, 1.0));
+    if (h > eave - 0.5) diffuseColor.rgb = vec3(0.55, 0.58, 0.62); // parapet
+  }
   else if (style >= 5) {
-    // style packs: white window frames; 6 vertical boards, 7 brick courses, 8 horizontal siding
-    float fy = fract((h - 0.2) / 3.0);
-    bool plain = style == 5 || style == 7;
+    // style packs: white window frames; 6 vertical boards, 7 brick courses, 8 horizontal siding, 9 cut stone with
+    // iron balconies, 10 render with shutters
+    float fy = fract((h - 0.2) / 3.0), fl = floor((h - 0.2) / 3.0), top = floor((eave - 0.8) / 3.0);
+    bool plain = style == 5 || style == 7 || style == 9 || style == 10;
     float colW = plain ? 2.8 : 3.4;
     float fx = fract(u / colW);
     if (style == 6) diffuseColor.rgb *= 0.95 + 0.05 * step(0.14, fract(u / 0.32));
@@ -268,12 +280,22 @@ if (vFacade.w > -0.5) {
       bool mortar = fract(h / 0.22) < 0.14 || fract(u / 0.5 + 0.5 * mod(row, 2.0)) < 0.07;
       diffuseColor.rgb = mortar ? mix(diffuseColor.rgb, vec3(0.86, 0.83, 0.77), 0.45) : diffuseColor.rgb * (0.95 + 0.08 * fract(sin(row * 12.9 + floor(u / 0.5) * 78.2) * 437.5));
     }
+    if (style == 9) {
+      if (fl < 0.5 && fract(h / 0.5) < 0.1) diffuseColor.rgb *= 0.88; // rusticated ground floor
+      if (fy < 0.05) diffuseColor.rgb *= 1.06; // string course
+    }
     bool w = plain ? (fx > 0.33 && fx < 0.67 && fy > 0.3 && fy < 0.8) : (fx > 0.37 && fx < 0.63 && fy > 0.36 && fy < 0.76);
     bool f = plain ? (fx > 0.29 && fx < 0.71 && fy > 0.25 && fy < 0.85) : (fx > 0.33 && fx < 0.67 && fy > 0.31 && fy < 0.81);
+    if (style == 9) { w = fx > 0.34 && fx < 0.66 && fy > 0.16 && fy < 0.84; f = fx > 0.3 && fx < 0.7 && fy > 0.12 && fy < 0.88; }
+    bool shutter = style == 10 && fy > 0.3 && fy < 0.8 && ((fx > 0.16 && fx < 0.29) || (fx > 0.71 && fx < 0.84));
+    bool balcony = style == 9 && fl > 0.5 && (abs(fl - 2.0) < 0.5 || abs(fl - top) < 0.5) && fy > 0.12 && fy < 0.3 && fract(u / 0.18) < 0.5;
     if (h < eave - 0.6) {
-      if (w) diffuseColor.rgb = mix(WINDOW, diffuseColor.rgb, 0.12);
+      if (balcony) diffuseColor.rgb = vec3(0.2, 0.21, 0.23);
+      else if (w) diffuseColor.rgb = mix(WINDOW, diffuseColor.rgb, 0.12);
+      else if (shutter) diffuseColor.rgb = vec3(0.33, 0.5, 0.42) * (0.9 + 0.1 * step(0.3, fract(h / 0.12)));
       else if (f) diffuseColor.rgb = TRIM;
     }
+    if (style == 9 && h > eave - 0.45) diffuseColor.rgb *= 1.08; // cornice
     if ((style == 6 || style == 8) && h > eave - 0.35) diffuseColor.rgb = TRIM; // eave trim board
   }
   else if (style < 4) {

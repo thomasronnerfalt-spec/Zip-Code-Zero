@@ -19,8 +19,16 @@ const PLACES_ALL = [
   { name: "Leeds", lat: 53.8105, lon: -1.5150, pack: "uk-terrace" },
   { name: "Sant Cugat", lat: 41.4728, lon: 2.0861, pack: "mediterranean" },
   { name: "Torrelodones", lat: 40.5770, lon: -3.9260, pack: "mediterranean" },
+  { name: "Chicago Loop", lat: 41.8810, lon: -87.6290, pack: "us-downtown" },
+  { name: "Back Bay", lat: 42.3505, lon: -71.0810, pack: "us-downtown" },
+  { name: "Islington", lat: 51.5362, lon: -0.1031, pack: "uk-city" },
+  { name: "York", lat: 53.9590, lon: -1.0815, pack: "uk-city" },
+  { name: "Eixample", lat: 41.3917, lon: 2.1649, pack: "med-city" },
+  { name: "Trastevere", lat: 41.8890, lon: 12.4700, pack: "med-city" },
+  { name: "Marais", lat: 48.8590, lon: 2.3610, pack: "euro-city" },
+  { name: "Prenzlauer Berg", lat: 52.5390, lon: 13.4130, pack: "euro-city" },
 ];
-const PLACES = ONLY ? PLACES_ALL.filter((p) => p.name === ONLY) : PLACES_ALL;
+const PLACES = ONLY ? PLACES_ALL.filter((p) => ONLY.split(",").includes(p.name)) : PLACES_ALL;
 const out = "test-results/screenshots/style-packs";
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });

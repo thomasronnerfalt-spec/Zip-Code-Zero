@@ -1,0 +1,16 @@
+{
+  "id": "uk-city",
+  "name": "British town centre",
+  "regions": ["uk"],
+  "context": "city",
+  "facades": ["#b9895a", "#c49a68", "#a85a44", "#9c4f3c", "#b06450", "#8f4a3a", "#cdb48f"],
+  "trim": "#f4f1ea",
+  "facadeStyle": "brick",
+  "roofsFlat": ["#5d636b", "#666c74", "#545a62"],
+  "roofsPitched": ["#5d636b", "#666c74", "#545a62"],
+  "roofsLandmark": ["#7fb5a0", "#8a9198"],
+  "roofShape": "flat",
+  "dormers": false,
+  "street": ["bollards"],
+  "notes": "Georgian and Victorian brick terraces – London stock yellow, red and dark red brick, some sandstone – with white sash-window frames, grey slate roofs, black bollards at the kerb."
+}

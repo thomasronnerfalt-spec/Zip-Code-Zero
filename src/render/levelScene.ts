@@ -327,11 +327,11 @@ const roadClass = (r: Road) => (isCarRoad(r.kind) ? "car" : r.kind === "rail" ? 
 // Garden boundaries per region: picket/panel fences and low garden walls in the local materials.
 const FENCE_COLORS: Record<Region | "default", number[]> = {
   nordic: [PALETTE.offWhite, 0xb59474, PALETTE.sageDark], na: [0xb58a62, 0xa47a55, 0xc49a70, PALETTE.offWhite],
-  uk: [0x8a6a4c, 0x7d5f44, 0x6f7a5a], med: [0x3d4248, 0x5a5f55, PALETTE.offWhite], default: [PALETTE.offWhite, 0xb59474, PALETTE.sageDark],
+  uk: [0x8a6a4c, 0x7d5f44, 0x6f7a5a], med: [0x3d4248, 0x5a5f55, PALETTE.offWhite], eu: [PALETTE.offWhite, 0xb59474, PALETTE.sageDark], default: [PALETTE.offWhite, 0xb59474, PALETTE.sageDark],
 };
 const WALL_COLORS: Record<Region | "default", number[]> = {
   nordic: [0xb9b4aa, 0xa9a49b], na: [0xc9c2b4, 0xb8a58c], uk: [0x9c4f3c, 0xa85a44, 0x8f4a3a, 0xb06450],
-  med: [0xf3eee4, 0xefe4c8, 0xe8d3ab, 0xf0dccb], default: [0xb9b4aa, 0xa9a49b, 0xc8beab],
+  med: [0xf3eee4, 0xefe4c8, 0xe8d3ab, 0xf0dccb], eu: [0xb9b4aa, 0xa9a49b, 0xc8beab], default: [0xb9b4aa, 0xa9a49b, 0xc8beab],
 };
 
 function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: number }[] {
@@ -388,7 +388,7 @@ function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: nu
   add(curb, COLORS.curb, 0.095);
   add(classes.car, COLORS.road, 0.1);
   add(classes.rail, COLORS.rail, 0.105);
-  add(lanes, COLORS.lane, 0.11);
+  add(lanes, region === "na" ? 0xe8c14a : COLORS.lane, 0.11); // North America: yellow centre lines
   return out;
 }
 

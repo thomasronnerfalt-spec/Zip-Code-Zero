@@ -1,0 +1,16 @@
+{
+  "id": "euro-city",
+  "name": "Continental European city",
+  "regions": ["eu"],
+  "context": "city",
+  "facades": ["#ece3d0", "#e6dac2", "#efe6d6", "#e2d4b8", "#e9dfcb", "#d9cdb5", "#dcd6ca"],
+  "trim": "#f4efe4",
+  "facadeStyle": "stone",
+  "roofsFlat": ["#8c949c", "#7e868e", "#9aa1a8"],
+  "roofsPitched": ["#7e868e", "#8c949c", "#a0573e"],
+  "roofsLandmark": ["#7fb5a0", "#86bba6"],
+  "roofShape": "flat",
+  "dormers": true,
+  "street": ["bollards", "bikeRacks"],
+  "notes": "Cut-stone apartment blocks of 5–7 storeys in cream and pale limestone: tall French windows, a rusticated ground floor, wrought-iron balconies on the second and top floor, grey zinc roofs with dormers; bollards and bike racks on the pavement."
+}

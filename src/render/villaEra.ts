@@ -7,7 +7,7 @@ import { hash2, orientedBox } from "./buildings";
 import type { StylePack } from "./styles";
 
 export type EraId = string;
-export type FacadeKind = "wood" | "render" | "brick" | "siding";
+export type FacadeKind = "wood" | "render" | "brick" | "siding" | "stone" | "shutters" | "glass";
 export interface EraLook {
   name: string; facades: string[]; roofs: string[];
   roof: "gabled" | "gambrel" | "hipped" | "low" | "flat";
