@@ -1,0 +1,169 @@
+{
+  "id": "mediterranean",
+  "name": "Mediterranean houses",
+  "regions": [
+    "med"
+  ],
+  "context": "villa",
+  "roofsLandmark": [
+    "#7fb5a0"
+  ],
+  "roofShape": "gabled",
+  "dormers": false,
+  "notes": "Whitewashed and ochre rendered houses behind garden walls: village houses with low terracotta roofs, two-storey villas with hipped tile roofs, flat-roofed white cubes; railings and the odd hedge.",
+  "facades": [
+    "#f5f1e8",
+    "#f1ebdf",
+    "#efe0bd",
+    "#e8cf9e",
+    "#e3b98a",
+    "#f0d9c4",
+    "#dcc39a"
+  ],
+  "trim": "#ffffff",
+  "facadeStyle": "render",
+  "roofsFlat": [
+    "#ddd6c8",
+    "#cfc7b8"
+  ],
+  "roofsPitched": [
+    "#b5603f",
+    "#c06a45",
+    "#a85a3c",
+    "#9a5238"
+  ],
+  "street": [],
+  "eras": {
+    "casa": {
+      "name": "Village house",
+      "facades": [
+        "#f5f1e8",
+        "#f1ebdf",
+        "#efe0bd",
+        "#e8cf9e",
+        "#f0d9c4"
+      ],
+      "roofs": [
+        "#b5603f",
+        "#c06a45",
+        "#a85a3c"
+      ],
+      "roof": "gabled",
+      "eaveM": 3.3,
+      "pitch": 0.32,
+      "maxRoofM": 2,
+      "porch": false,
+      "facadeStyle": "render"
+    },
+    "villa": {
+      "name": "Two-storey villa",
+      "facades": [
+        "#e8cf9e",
+        "#e3b98a",
+        "#efe0bd",
+        "#f0d9c4",
+        "#dcc39a",
+        "#f5f1e8"
+      ],
+      "roofs": [
+        "#b5603f",
+        "#9a5238",
+        "#c06a45"
+      ],
+      "roof": "hipped",
+      "eaveM": 6,
+      "pitch": 0.38,
+      "maxRoofM": 2.4,
+      "porch": false,
+      "facadeStyle": "render"
+    },
+    "cubic": {
+      "name": "White cube / modern",
+      "facades": [
+        "#f7f4ee",
+        "#f3eee4",
+        "#efe9dc"
+      ],
+      "roofs": [
+        "#ddd6c8",
+        "#cfc7b8"
+      ],
+      "roof": "flat",
+      "eaveM": 6,
+      "pitch": 0,
+      "maxRoofM": 0,
+      "porch": false,
+      "facadeStyle": "render"
+    },
+    "row": {
+      "name": "Row houses",
+      "facades": [
+        "#f5f1e8",
+        "#efe0bd",
+        "#e8cf9e",
+        "#f0d9c4"
+      ],
+      "roofs": [
+        "#b5603f",
+        "#a85a3c"
+      ],
+      "roof": "low",
+      "eaveM": 6,
+      "pitch": 0.28,
+      "maxRoofM": 1.4,
+      "porch": false,
+      "facadeStyle": "render"
+    }
+  },
+  "eraMix": {
+    "tall": [
+      [
+        "villa",
+        0.6
+      ],
+      [
+        "cubic",
+        0.4
+      ]
+    ],
+    "large": [
+      [
+        "villa",
+        0.6
+      ],
+      [
+        "cubic",
+        0.28
+      ],
+      [
+        "casa",
+        0.12
+      ]
+    ],
+    "mid": [
+      [
+        "casa",
+        0.45
+      ],
+      [
+        "villa",
+        0.3
+      ],
+      [
+        "cubic",
+        0.25
+      ]
+    ],
+    "small": [
+      [
+        "casa",
+        0.7
+      ],
+      [
+        "cubic",
+        0.3
+      ]
+    ],
+    "row": "row"
+  }
+}

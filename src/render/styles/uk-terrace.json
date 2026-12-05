@@ -1,0 +1,179 @@
+{
+  "id": "uk-terrace",
+  "name": "British suburb",
+  "regions": [
+    "uk"
+  ],
+  "context": "villa",
+  "roofsLandmark": [
+    "#7fb5a0"
+  ],
+  "roofShape": "gabled",
+  "dormers": false,
+  "notes": "1930s brick semis with hipped tiled roofs and bay-ish porches, Victorian brick terraces, rendered bungalows and newer estates; low brick front walls or privet hedges, panel fences between back gardens.",
+  "facades": [
+    "#9c4f3c",
+    "#a85a44",
+    "#8f4a3a",
+    "#b5694f",
+    "#efe6d2",
+    "#d6cfc0"
+  ],
+  "trim": "#f6f3ec",
+  "facadeStyle": "brick",
+  "roofsFlat": [
+    "#55585e",
+    "#4a4d52"
+  ],
+  "roofsPitched": [
+    "#4a4d55",
+    "#5b4a44",
+    "#7a4a3a",
+    "#3e4148"
+  ],
+  "street": [
+    "trampolines"
+  ],
+  "eras": {
+    "semi": {
+      "name": "1930s semi",
+      "facades": [
+        "#9c4f3c",
+        "#a85a44",
+        "#8f4a3a",
+        "#b5694f",
+        "#efe6d2",
+        "#d6cfc0"
+      ],
+      "roofs": [
+        "#7a4a3a",
+        "#5b4a44",
+        "#4a4d55"
+      ],
+      "roof": "hipped",
+      "eaveM": 5.6,
+      "pitch": 0.7,
+      "maxRoofM": 3.4,
+      "porch": true,
+      "facadeStyle": "brick"
+    },
+    "terrace": {
+      "name": "Victorian terrace",
+      "facades": [
+        "#9c4f3c",
+        "#8f4a3a",
+        "#a85a44",
+        "#b88a5f",
+        "#efe6d2"
+      ],
+      "roofs": [
+        "#4a4d55",
+        "#3e4148",
+        "#55585e"
+      ],
+      "roof": "gabled",
+      "eaveM": 5.8,
+      "pitch": 0.5,
+      "maxRoofM": 2.6,
+      "porch": false,
+      "facadeStyle": "brick"
+    },
+    "bungalow": {
+      "name": "Bungalow",
+      "facades": [
+        "#efe6d2",
+        "#f2efe8",
+        "#d6cfc0",
+        "#e6dcc4",
+        "#b5694f"
+      ],
+      "roofs": [
+        "#7a4a3a",
+        "#5b4a44",
+        "#4a4d55"
+      ],
+      "roof": "hipped",
+      "eaveM": 2.8,
+      "pitch": 0.55,
+      "maxRoofM": 3,
+      "porch": false,
+      "facadeStyle": "render"
+    },
+    "newbuild": {
+      "name": "New-build estate",
+      "facades": [
+        "#b5694f",
+        "#c07a5a",
+        "#a86048",
+        "#c9a27a",
+        "#efe6d2"
+      ],
+      "roofs": [
+        "#4a4d55",
+        "#5b4a44",
+        "#3e4148"
+      ],
+      "roof": "gabled",
+      "eaveM": 5.6,
+      "pitch": 0.6,
+      "maxRoofM": 3.2,
+      "porch": false,
+      "facadeStyle": "brick"
+    }
+  },
+  "eraMix": {
+    "tall": [
+      [
+        "semi",
+        0.6
+      ],
+      [
+        "newbuild",
+        0.4
+      ]
+    ],
+    "large": [
+      [
+        "semi",
+        0.5
+      ],
+      [
+        "newbuild",
+        0.35
+      ],
+      [
+        "bungalow",
+        0.15
+      ]
+    ],
+    "mid": [
+      [
+        "semi",
+        0.55
+      ],
+      [
+        "newbuild",
+        0.25
+      ],
+      [
+        "bungalow",
+        0.2
+      ]
+    ],
+    "small": [
+      [
+        "bungalow",
+        0.55
+      ],
+      [
+        "semi",
+        0.25
+      ],
+      [
+        "newbuild",
+        0.2
+      ]
+    ],
+    "row": "terrace"
+  }
+}

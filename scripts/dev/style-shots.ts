@@ -13,6 +13,12 @@ const PLACES_ALL = [
   { name: "Djursholm", lat: 59.3985, lon: 18.0866, pack: "nordic-villa" },
   { name: "Enskede", lat: 59.2862, lon: 18.0745, pack: "nordic-villa" },
   { name: "Slagrutevagen", lat: 59.4029, lon: 18.0267, pack: "nordic-villa", spot: { x: 0, z: 0 } },
+  { name: "Levittown", lat: 40.7330, lon: -73.5230, pack: "us-suburb" },
+  { name: "Pasadena", lat: 34.1585, lon: -118.1270, pack: "us-suburb" },
+  { name: "Stoneleigh", lat: 51.3630, lon: -0.2480, pack: "uk-terrace" },
+  { name: "Leeds", lat: 53.8105, lon: -1.5150, pack: "uk-terrace" },
+  { name: "Sant Cugat", lat: 41.4728, lon: 2.0861, pack: "mediterranean" },
+  { name: "Torrelodones", lat: 40.5770, lon: -3.9260, pack: "mediterranean" },
 ];
 const PLACES = ONLY ? PLACES_ALL.filter((p) => p.name === ONLY) : PLACES_ALL;
 const out = "test-results/screenshots/style-packs";

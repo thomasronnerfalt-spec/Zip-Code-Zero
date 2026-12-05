@@ -151,5 +151,60 @@
       "porch": false,
       "facadeStyle": "wood"
     }
+  },
+  "eraMix": {
+    "tall": [
+      [
+        "sekelskifte",
+        0.6
+      ],
+      [
+        "funkis",
+        0.4
+      ]
+    ],
+    "large": [
+      [
+        "sekelskifte",
+        0.5
+      ],
+      [
+        "egnahem",
+        0.32
+      ],
+      [
+        "funkis",
+        0.18
+      ]
+    ],
+    "mid": [
+      [
+        "egnahem",
+        0.62
+      ],
+      [
+        "sekelskifte",
+        0.16
+      ],
+      [
+        "funkis",
+        0.12
+      ],
+      [
+        "cottage",
+        0.1
+      ]
+    ],
+    "small": [
+      [
+        "cottage",
+        0.55
+      ],
+      [
+        "egnahem",
+        0.45
+      ]
+    ],
+    "row": "kedjehus"
   }
 }

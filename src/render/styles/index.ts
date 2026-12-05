@@ -5,6 +5,9 @@ import type { Building } from "../../mapgen/types";
 import type { Region } from "../../mapgen/region";
 import stoneCity from "./nordic-stone-city.json";
 import villa from "./nordic-villa.json";
+import usSuburb from "./us-suburb.json";
+import ukTerrace from "./uk-terrace.json";
+import mediterranean from "./mediterranean.json";
 
 export interface StylePack {
   id: string;
@@ -13,7 +16,7 @@ export interface StylePack {
   context: "city" | "villa";
   facades: string[];
   trim: string;
-  facadeStyle: "render" | "wood";
+  facadeStyle: import("../villaEra").FacadeKind;
   roofsFlat: string[];
   roofsPitched: string[];
   roofsLandmark: string[];
@@ -22,9 +25,10 @@ export interface StylePack {
   street: string[];
   /** Villa eras (house types by age) – see render/villaEra.ts. */
   eras?: Record<string, import("../villaEra").EraLook>;
+  eraMix?: import("../villaEra").EraMix;
 }
 
-export const STYLE_PACKS: StylePack[] = [stoneCity as StylePack, villa as StylePack];
+export const STYLE_PACKS: StylePack[] = [stoneCity, villa, usSuburb, ukTerrace, mediterranean] as unknown as StylePack[];
 
 const HOUSE_TYPES = new Set(["house", "detached", "semidetached_house", "bungalow", "cabin", "farm", "farmhouse", "garage", "garages", "shed", "hut", "villa", "residential_house"]);
 const CITY_TYPES = new Set(["apartments", "commercial", "retail", "office", "civic", "public", "hotel", "church", "cathedral", "chapel", "school", "university", "terrace", "dormitory", "government", "train_station"]);

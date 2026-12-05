@@ -1,0 +1,214 @@
+{
+  "id": "us-suburb",
+  "name": "North American suburb",
+  "regions": [
+    "na"
+  ],
+  "context": "villa",
+  "roofsLandmark": [
+    "#7fb5a0"
+  ],
+  "roofShape": "gabled",
+  "dormers": false,
+  "notes": "Detached 1–2 storey houses on open front lawns: ranches, two-storey colonials with porches, craftsman bungalows, stucco in the sunbelt; clapboard siding in pale blues, greys, sage, cream and white; asphalt-shingle roofs; wooden privacy fences between back yards; curbside mailboxes.",
+  "facades": [
+    "#e8e4da",
+    "#cfd8dc",
+    "#b8c7d1",
+    "#d9cfb8",
+    "#a9bba9",
+    "#f3f0e8",
+    "#c9b79c",
+    "#9fb0c2"
+  ],
+  "trim": "#ffffff",
+  "facadeStyle": "siding",
+  "roofsFlat": [
+    "#5a5d62",
+    "#4d5055"
+  ],
+  "roofsPitched": [
+    "#4b4d52",
+    "#5a5550",
+    "#3f4146",
+    "#6b5d52"
+  ],
+  "street": [
+    "mailboxes",
+    "trampolines"
+  ],
+  "eras": {
+    "ranch": {
+      "name": "Ranch 1950–70",
+      "facades": [
+        "#e8e4da",
+        "#d9cfb8",
+        "#cfd8dc",
+        "#c9b79c",
+        "#a9bba9",
+        "#b8c7d1",
+        "#a8624d"
+      ],
+      "roofs": [
+        "#4b4d52",
+        "#5a5550",
+        "#6b5d52"
+      ],
+      "roof": "hipped",
+      "eaveM": 3,
+      "pitch": 0.35,
+      "maxRoofM": 2.2,
+      "porch": false,
+      "facadeStyle": "siding"
+    },
+    "colonial": {
+      "name": "Colonial / two-storey",
+      "facades": [
+        "#f3f0e8",
+        "#ffffff",
+        "#cfd8dc",
+        "#b8c7d1",
+        "#9fb0c2",
+        "#e3dccb",
+        "#d7c9a8"
+      ],
+      "roofs": [
+        "#3f4146",
+        "#4b4d52",
+        "#2f3136"
+      ],
+      "roof": "gabled",
+      "eaveM": 6,
+      "pitch": 0.6,
+      "maxRoofM": 3.4,
+      "porch": true,
+      "facadeStyle": "siding"
+    },
+    "craftsman": {
+      "name": "Craftsman bungalow",
+      "facades": [
+        "#8f9a7a",
+        "#a9bba9",
+        "#b5a07a",
+        "#7d8c8f",
+        "#c2a07a",
+        "#e3dccb"
+      ],
+      "roofs": [
+        "#5a5550",
+        "#6b5d52",
+        "#4b4d52"
+      ],
+      "roof": "gabled",
+      "eaveM": 3.4,
+      "pitch": 0.5,
+      "maxRoofM": 3,
+      "porch": true,
+      "facadeStyle": "siding"
+    },
+    "stucco": {
+      "name": "Stucco / sunbelt",
+      "facades": [
+        "#efe2c4",
+        "#e8d3ab",
+        "#f3eee4",
+        "#e6c9a8",
+        "#dcc39a"
+      ],
+      "roofs": [
+        "#b5603f",
+        "#a85a3c",
+        "#c06a45"
+      ],
+      "roof": "hipped",
+      "eaveM": 3.2,
+      "pitch": 0.32,
+      "maxRoofM": 2,
+      "porch": false,
+      "facadeStyle": "render"
+    },
+    "townhouse": {
+      "name": "Townhouse row",
+      "facades": [
+        "#cfd8dc",
+        "#e3dccb",
+        "#b8c7d1",
+        "#a8624d",
+        "#9c4f3c"
+      ],
+      "roofs": [
+        "#3f4146",
+        "#4b4d52"
+      ],
+      "roof": "low",
+      "eaveM": 6,
+      "pitch": 0.3,
+      "maxRoofM": 1.6,
+      "porch": false,
+      "facadeStyle": "siding"
+    }
+  },
+  "eraMix": {
+    "tall": [
+      [
+        "colonial",
+        0.8
+      ],
+      [
+        "craftsman",
+        0.2
+      ]
+    ],
+    "large": [
+      [
+        "colonial",
+        0.5
+      ],
+      [
+        "ranch",
+        0.25
+      ],
+      [
+        "stucco",
+        0.12
+      ],
+      [
+        "craftsman",
+        0.13
+      ]
+    ],
+    "mid": [
+      [
+        "ranch",
+        0.45
+      ],
+      [
+        "craftsman",
+        0.22
+      ],
+      [
+        "colonial",
+        0.21
+      ],
+      [
+        "stucco",
+        0.12
+      ]
+    ],
+    "small": [
+      [
+        "ranch",
+        0.6
+      ],
+      [
+        "craftsman",
+        0.3
+      ],
+      [
+        "stucco",
+        0.1
+      ]
+    ],
+    "row": "townhouse"
+  }
+}

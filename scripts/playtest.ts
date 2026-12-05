@@ -135,6 +135,8 @@ if (isMainThread) {
       places.push(...randomPlaces(Number(part.slice(7)), box, Number(arg("rand-seed") ?? 42)));
     }
   }
+  const only = arg("only")?.split(",");
+  if (only) places.splice(0, places.length, ...places.filter((p) => only.includes(p.name)));
   // fetch missing places up front (politely, in this thread) so workers only read the cache
   for (const p of places) if (!p.fixture) { try { await loadOsm(p); } catch (e) { console.warn(`${p.name}: ${(e as Error).message.slice(0, 100)}`); } }
 

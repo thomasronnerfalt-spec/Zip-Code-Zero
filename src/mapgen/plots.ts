@@ -8,6 +8,7 @@
 //  - garden trees, mostly behind the house.
 import { simplifyRing } from "./geom";
 import { BLOCK_MOVE, BRIDGE, ROAD, WATER, type Grid } from "./grid";
+import type { Region } from "./region";
 import type { Rng } from "./rng";
 import type { Area, Building, Prop, Ring, Vec2 } from "./types";
 
@@ -18,8 +19,32 @@ export interface Plot {
   /** Unit direction from the house toward the street (null when the plot doesn't touch a street). */
   front: Vec2 | null;
   /** What the street side is lined with. */
-  edge: "hedge" | "fence" | "open";
+  edge: PlotEdge;
 }
+
+export type PlotEdge = "hedge" | "fence" | "wall" | "open";
+type Mix = [PlotEdge, number][];
+/** How plots are bounded, per region: street side, shared sides (one pick per plot) and the chance of a gap. */
+export interface PlotStyle {
+  street: Mix; side: Mix; sideGap: number;
+  /** Shrubs along the house front (US "foundation planting") – also keeps some cover on open front lawns. */
+  foundationShrubs?: boolean;
+}
+export const PLOT_STYLES: Record<Region | "default", PlotStyle> = {
+  // Swedish villa: clipped hedge or picket fence to the street, hedges/fences between neighbours
+  nordic: { street: [["hedge", 0.55], ["fence", 0.3], ["open", 0.15]], side: [["hedge", 0.5], ["fence", 0.5]], sideGap: 0.4 },
+  // North American suburb: many open front lawns, low hedges on others, foundation shrubs, privacy fences between
+  // back yards (with plenty of gaps: fewer gaps made bots clearly lose more – see DECISIONS.md)
+  na: { street: [["open", 0.4], ["hedge", 0.45], ["fence", 0.15]], side: [["fence", 0.65], ["open", 0.35]], sideGap: 0.45, foundationShrubs: true },
+  // British semis: low brick front wall or hedge, panel fences between gardens
+  uk: { street: [["wall", 0.5], ["hedge", 0.38], ["open", 0.12]], side: [["fence", 0.65], ["hedge", 0.35]], sideGap: 0.4 },
+  // Mediterranean: rendered walls all round, the odd railing
+  med: { street: [["wall", 0.85], ["fence", 0.1], ["open", 0.05]], side: [["wall", 0.8], ["hedge", 0.2]], sideGap: 0.45 },
+  // elsewhere: unchanged from before regions existed (same mix as nordic), so those levels and replays stay the same
+  default: { street: [["hedge", 0.55], ["fence", 0.3], ["open", 0.15]], side: [["hedge", 0.5], ["fence", 0.5]], sideGap: 0.4 },
+};
+const pickMix = (v: number, m: Mix): PlotEdge => { let acc = 0; for (const [k, w] of m) { acc += w; if (v < acc) return k; } return m[m.length - 1]![0]; };
+const PROP_W: Record<Exclude<PlotEdge, "open">, number> = { hedge: 0.8, fence: 0.25, wall: 0.35 };
 
 export const PLOTS = {
   reachM: 16, // a house claims ground up to this far away
@@ -40,8 +65,9 @@ export function isVilla(b: Building, area: number): boolean {
 const shoelace = (r: Ring) => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[j]![0] - r[i]![0]) * (r[j]![1] + r[i]![1]); return Math.abs(s / 2); };
 const round2 = (v: number) => Math.round(v * 100) / 100 + 0;
 
-export function makePlots(grid: Grid, buildings: Building[], rng: Rng): { plots: Plot[]; areas: Area[]; props: Prop[]; trees: Vec2[] } {
+export function makePlots(grid: Grid, buildings: Building[], rng: Rng, region?: Region): { plots: Plot[]; areas: Area[]; props: Prop[]; trees: Vec2[] } {
   const N = grid.size;
+  const style = PLOT_STYLES[region ?? "default"];
   const owner = new Int32Array(N * N).fill(-1); // plot slot per cell
   const dist = new Float32Array(N * N).fill(Infinity);
   const villas: number[] = [];
@@ -101,7 +127,7 @@ export function makePlots(grid: Grid, buildings: Building[], rng: Rng): { plots:
     let front: Vec2 | null = null;
     if (fn >= 3) { const dx = fx / fn - hc[0], dz = fz / fn - hc[1], l = Math.hypot(dx, dz) || 1; front = [round2(dx / l), round2(dz / l)]; }
     const v = rng();
-    const edge: Plot["edge"] = !front ? "open" : v < 0.55 ? "hedge" : v < 0.85 ? "fence" : "open";
+    const edge: PlotEdge = !front ? "open" : pickMix(v, style.street);
     plots.push({ building: bi, polygon: outline, front, edge });
     areas.push({ id: `plot_${b.id}`, polygon: outline, kind: "garden" });
 
@@ -123,8 +149,31 @@ export function makePlots(grid: Grid, buildings: Building[], rng: Rng): { plots:
       }
     }
 
+    // foundation shrubs: a row of low hedge pieces 1.4 m in front of the facade, leaving the driveway side free
+    if (style.foundationShrubs && front) {
+      const e = edgePoint(b.polygon, hc, front);
+      const sx = -front[1], sz = front[0];
+      for (const side of [-1, 1]) {
+        if (rng() < 0.25) continue;
+        const off = side * (2.2 + rng() * 1.5);
+        const p: Vec2 = [round2(e[0] + front[0] * 1.4 + sx * off), round2(e[1] + front[1] * 1.4 + sz * off)];
+        const prop: Prop = { kind: "hedge", pos: p, rotY: Math.round(Math.atan2(-sz, sx) * 1000) / 1000 + 0 };
+        let bad = false;
+        grid.forEachCellInRect(prop.pos, prop.rotY, 2.6, 1.0, (i) => {
+          if (grid.flags[i]! & (ROAD | WATER | BRIDGE | BLOCK_MOVE) || grid.buildingId[i] !== -1 || owner[i] !== s) bad = true;
+        });
+        if (gate && Math.hypot(p[0] - gate[0], p[1] - gate[1]) < 2) bad = true;
+        if (bad || props.length >= PLOTS.maxProps) continue;
+        // keep the driveway clear
+        const ds = (p[0] - e[0]) * sx + (p[1] - e[1]) * sz;
+        if (gate && Math.abs(ds) < 2.4) continue;
+        props.push(prop);
+        grid.addProp(prop);
+      }
+    }
+
     // boundary props along the outline (inset 0.5 m into the plot)
-    const sideKind = rng() < 0.5 ? "hedge" : "fence";
+    const sideKind = pickMix(rng(), style.side);
     for (let k = 0; k < outline.length && props.length < PLOTS.maxProps; k++) {
       const a = outline[k]!, c = outline[(k + 1) % outline.length]!;
       const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
@@ -139,13 +188,14 @@ export function makePlots(grid: Grid, buildings: Building[], rng: Rng): { plots:
       const oix = grid.cellX(ox), oiz = grid.cellZ(oz);
       const street = isRoad(oix, oiz) || isRoad(grid.cellX(ox - nx), grid.cellZ(oz - nz));
       const other = grid.inBounds(oix, oiz) ? owner[grid.idx(oix, oiz)]! : -1;
-      let kind: "hedge" | "fence" | null;
-      if (street) kind = edge === "open" ? null : edge;
-      else if (other >= 0 && other !== s) { if (other < s) continue; kind = sideKind; } // shared edge: drawn once
+      let k0: PlotEdge;
+      if (street) k0 = edge;
+      else if (other >= 0 && other !== s) { if (other < s) continue; k0 = sideKind; } // shared edge: drawn once
       else continue; // back onto a park/forest/building: leave open
-      if (!kind) continue;
+      if (k0 === "open") continue;
+      const kind = k0;
       const n = Math.floor(len / 2.5);
-      const gapAt = !street && rng() < 0.4 ? Math.floor(rng() * n) : -1;
+      const gapAt = !street && rng() < style.sideGap ? Math.floor(rng() * n) : -1;
       for (let m = 0; m < n && props.length < PLOTS.maxProps; m++) {
         if (m === gapAt) continue;
         const d = (len - n * 2.5) / 2 + 1.25 + m * 2.5;
@@ -153,7 +203,7 @@ export function makePlots(grid: Grid, buildings: Building[], rng: Rng): { plots:
         if (street && gate && Math.hypot(p[0] - gate[0], p[1] - gate[1]) < 3.2) continue; // the gate
         const prop: Prop = { kind, pos: [round2(p[0]), round2(p[1])], rotY: Math.round(Math.atan2(-uz, ux) * 1000) / 1000 + 0 };
         let bad = false;
-        grid.forEachCellInRect(prop.pos, prop.rotY, 2.4, kind === "hedge" ? 0.8 : 0.25, (i) => {
+        grid.forEachCellInRect(prop.pos, prop.rotY, 2.4, PROP_W[kind], (i) => {
           if (grid.flags[i]! & (ROAD | WATER | BRIDGE | BLOCK_MOVE) || grid.buildingId[i] !== -1) bad = true;
         });
         if (bad) continue;

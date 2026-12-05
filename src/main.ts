@@ -1,4 +1,5 @@
 import { makeTerrain, type Relief } from "./mapgen/elevation";
+import { ROAD } from "./mapgen/grid";
 import { loadRelief } from "./platform/terrainLoader";
 import "./ui/style.css";
 import { Group, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
@@ -180,13 +181,15 @@ debug.packSpot = (id) => {
   let best: { x: number; z: number } | null = null, bestN = -1;
   for (const { b } of bs) {
     const c = b.polygon[0]!;
+    if (Math.max(Math.abs(c[0]), Math.abs(c[1])) > level.meta.sizeM * 0.33) continue; // keep shots away from the barrier
     const n = bs.filter(({ b: o }) => Math.hypot(o.polygon[0]![0] - c[0], o.polygon[0]![1] - c[1]) < 45).length;
     if (n > bestN) { bestN = n; best = { x: c[0], z: c[1] }; }
   }
   if (!best) return null;
-  for (let r = 0; r < 40; r += 1) for (let k = 0; k < 12; k++) {
+  // stand on the nearest street (not in a garden behind the houses, where they would fade out for the x-ray)
+  for (const onRoad of [true, false]) for (let r = 0; r < 40; r += 1) for (let k = 0; k < 12; k++) {
     const x = best.x + Math.sin(k * 0.52) * r, z = best.z + Math.cos(k * 0.52) * r;
-    if (game.grid.walkableAt(x, z)) return { x, z, count: bs.length };
+    if (game.grid.walkableAt(x, z) && (!onRoad || game.grid.flagsAt(x, z) & ROAD)) return { x, z, count: bs.length };
   }
   return null;
 };

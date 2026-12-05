@@ -21,7 +21,7 @@ type Level = {
                style?: { roofShape?; roofColour?; roofMaterial?; colour?; material?; levels?; roofLevels?; type? } /* raw OSM style tags */ }[];
   roads:     { id; line: Vec2[]; widthM; kind: RoadKind; bridge?: { layer /* ≥1 */; deckM /* deck height, m */ } }[];
   areas:     { id; polygon: Ring; holes?: Ring[]; kind: "park"|"grass"|"forest"|"water"|"parking"|"plaza"|"garden"|"driveway" }[];
-  plots?:    { building: number; polygon: Ring; front: Vec2 | null; edge: "hedge"|"fence"|"open" }[];  // villa plots (mapgen/plots.ts)
+  plots?:    { building: number; polygon: Ring; front: Vec2 | null; edge: "hedge"|"fence"|"wall"|"open" }[];  // villa plots (mapgen/plots.ts)
   trees:     Vec2[];
   props:     { kind: "car"|"dumpster"|"busstop"|"fence"|"crates"|"hedge"; pos: Vec2; rotY }[];
   profile?:  { kind: "dense"|"residential"|"open"|"water"|"mixed"; buildingShare; greenShare; waterShare; houseShare; avgHeightM }; // M10

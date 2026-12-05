@@ -162,7 +162,7 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
   const trees = scatterTrees(grid, rng, treeNodes, treeRows, areas);
   const props = scatterProps(grid, rng, roads, areas, busStops, barriers);
   // villa plots (own RNG stream, so the rest of the scatter is unchanged)
-  const plotGen = makePlots(grid, buildings, rngFor("plots", opts.lat.toFixed(5), opts.lon.toFixed(5), sizeM, seed));
+  const plotGen = makePlots(grid, buildings, rngFor("plots", opts.lat.toFixed(5), opts.lon.toFixed(5), sizeM, seed), regionOf(opts.lat, opts.lon));
   props.push(...plotGen.props);
   trees.push(...plotGen.trees);
   areas.push(...plotGen.areas);

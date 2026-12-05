@@ -254,3 +254,30 @@ Choices made while building the demo, and why. Newest at the bottom.
 - Nordic villa streets (residential/service next to plots) drop pavement, curbs and centre dashes for a gravel
   shoulder – that is what Swedish villa streets look like. Through-roads keep pavements.
 - Bots after the change: novice 23 / aggressive 72 / stealth 55 / tactical 89 %, 0 errors – within noise of before.
+
+## Villa areas around the world (2026-12-05, user: "kör allt")
+- New regions in `mapgen/region.ts` (rough lat/lon boxes, no geocoder): `na` (USA + Canada, Mexico cut out along
+  the border), `uk` (Great Britain + Ireland), `med` (Iberia, south France, Italy, Adriatic coast, Greece, Malta,
+  Cyprus; North Africa and the inland Balkans cut out). Everything else keeps the default look.
+- Plot boundaries per region (`PLOT_STYLES`): Nordic hedges/picket fences; US front lawns (40 % open, the rest low hedges or
+  picket fences) + foundation shrubs along the facade + tall wooden privacy fences between back yards; UK low brick front walls or privet hedges + panel fences; Mediterranean rendered walls
+  all round. New prop kind `wall` (2.5 × 0.35 m, blocks movement, gives cover like the others). Nordic plots draw
+  the same random numbers as before, so existing nordic levels and replays are unchanged.
+- Villa packs `us-suburb` (ranch, colonial with porch, craftsman, stucco, townhouse rows; clapboard siding),
+  `uk-terrace` (1930s semis with hipped roofs, Victorian brick terraces, bungalows, new-builds; brick), and
+  `mediterranean` (village houses, two-storey villas with hipped terracotta roofs, white cubes, row houses; render).
+  Era choice is now data (`eraMix` per pack: size buckets + the era for rows of identical houses); the nordic mix
+  keeps the old weights. New facade patterns: brick courses (7) and horizontal siding (8).
+- Villa streets: no centre line in any region; nordic gravel shoulder; US grass verge between curb and sidewalk;
+  Mediterranean narrow pavements; UK ordinary pavements.
+- Balance: the first US mix (78 % open fronts, few gaps in the back fences) dropped the US fixtures clearly (stealth
+  bot ~71 → ~57 %, tactical ~93 → ~80 %). Testing showed the gaps between plots (routes around) matter most; with 45 %
+  side gaps, more front hedges and foundation shrubs the US fixtures are back at novice 42 / aggressive 87 /
+  stealth 76 / tactical 96 % (12 runs). UK and Mediterranean got generous gaps too (no fixtures there yet).
+  Places outside the regions keep exactly the old plot mix, so Paris etc. are unchanged.
+- Roofs: era houses accept a slightly less rectangular footprint (0.7, hipped 0.66 of the bounding box) so more
+  L-shaped villas get a pitched roof. Footprints that are more complex (e.g. many Pasadena houses) stay flat.
+- Bug caught before push: a GLSL local named `flat` (a reserved word) broke the facade shader and every wall vanished;
+  the e2e fixture tests' console-error check would have caught it.
+- Final bots on all fixtures: novice 24 / aggressive 74 / stealth 54 / tactical 90 %, 0 errors (before: 23/72/55/89).
+- Pack ids follow docs/regional-style-packs.md; their city halves (us-downtown, paris etc.) are still to come.

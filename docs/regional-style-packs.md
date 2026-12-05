@@ -42,6 +42,11 @@ Each pack is a data file (`src/render/styles/<id>.json`), so new regions can be 
 ## Rollout
 
 1. `nordic-stone-city` + `nordic-villa` (test on Stockholm and Danderyd-type suburbs). **Done 2026-12-04** – see DECISIONS.md and `docs/screenshots/style-packs/`.
+   Villa eras + plots added 2026-12-05.
+   **2026-12-05: villa packs `us-suburb`, `uk-terrace`, `mediterranean`** (villa context only – their city/downtown
+   halves are still to come). Each has its own eras (`eras` + `eraMix` in the JSON), plot boundaries
+   (`PLOT_STYLES` in mapgen/plots.ts) and villa-street treatment. Screenshots: Levittown, Pasadena, Stoneleigh,
+   Leeds, Sant Cugat, Torrelodones.
 2. `us-suburb` + `us-downtown` (biggest Steam market).
 3. `uk-terrace`, `paris-haussmann`, `german-altbau`, `mediterranean`.
 4. The rest.

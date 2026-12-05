@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { regionOf } from "../../src/mapgen/region";
 import type { Building } from "../../src/mapgen/types";
-import { isLandmark, pickPack } from "../../src/render/styles";
+import { isLandmark, pickPack, STYLE_PACKS } from "../../src/render/styles";
+import { PLOT_STYLES } from "../../src/mapgen/plots";
 
 const b = (o: Partial<Building>): Building => ({ id: "b", polygon: [[0, 0], [10, 0], [10, 8], [0, 8]], heightM: 7, kind: "residential", ...o });
 
@@ -28,5 +29,43 @@ describe("regional style packs", () => {
     expect(isLandmark(b({ kind: "church" }))).toBe(true);
     expect(isLandmark(b({ style: { roofMaterial: "copper" } }))).toBe(true);
     expect(isLandmark(b({}))).toBe(false);
+  });
+
+  it("regions beyond the Nordics: North America, UK/Ireland, Mediterranean – and not their neighbours", () => {
+    expect(regionOf(40.71, -74.0)).toBe("na"); // New York
+    expect(regionOf(43.65, -79.38)).toBe("na"); // Toronto
+    expect(regionOf(31.76, -106.49)).toBe("na"); // El Paso
+    expect(regionOf(31.69, -106.42)).toBeUndefined(); // Ciudad Juárez
+    expect(regionOf(32.52, -117.03)).toBeUndefined(); // Tijuana
+    expect(regionOf(51.5, -0.12)).toBe("uk"); // London
+    expect(regionOf(53.35, -6.26)).toBe("uk"); // Dublin
+    expect(regionOf(40.42, -3.7)).toBe("med"); // Madrid
+    expect(regionOf(41.9, 12.5)).toBe("med"); // Rome
+    expect(regionOf(37.98, 23.73)).toBe("med"); // Athens
+    expect(regionOf(36.8, 10.18)).toBeUndefined(); // Tunis
+    expect(regionOf(35.77, -5.8)).toBeUndefined(); // Tangier
+    expect(regionOf(42.7, 23.32)).toBeUndefined(); // Sofia
+    expect(regionOf(52.52, 13.4)).toBeUndefined(); // Berlin
+  });
+
+  it("each region has a villa pack with eras and a valid era mix", () => {
+    for (const [region, id] of [["na", "us-suburb"], ["uk", "uk-terrace"], ["med", "mediterranean"], ["nordic", "nordic-villa"]] as const) {
+      const p = pickPack(region, b({}), 120)!;
+      expect(p.id).toBe(id);
+      const mix = p.eraMix!;
+      for (const bucket of [mix.tall, mix.large, mix.mid, mix.small]) {
+        expect(bucket.reduce((s, [, w]) => s + w, 0)).toBeCloseTo(1, 5);
+        for (const [e] of bucket) expect(p.eras![e], `${id}.${e}`).toBeDefined();
+      }
+      if (mix.row) expect(p.eras![mix.row]).toBeDefined();
+    }
+    expect(new Set(STYLE_PACKS.map((p) => p.id)).size).toBe(STYLE_PACKS.length);
+  });
+
+  it("plot boundary mixes add up per region", () => {
+    for (const st of Object.values(PLOT_STYLES)) {
+      expect(st.street.reduce((s, [, w]) => s + w, 0)).toBeCloseTo(1, 5);
+      expect(st.side.reduce((s, [, w]) => s + w, 0)).toBeCloseTo(1, 5);
+    }
   });
 });

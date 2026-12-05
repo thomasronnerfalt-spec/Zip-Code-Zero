@@ -36,6 +36,8 @@ export interface BuildingsView {
  * (gabled/hipped, from roof:shape or for small rectangular houses), flat roofs with rooftop boxes, chimneys.
  * Windows and the plinth are painted in the shader from a per-vertex `facade` attribute (no extra geometry).
  */
+const FACADE_CODE: Record<import("./villaEra").FacadeKind, number> = { render: 5, wood: 6, brick: 7, siding: 8 };
+
 export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground, region?: Region, fronts?: Map<number, [number, number]>): BuildingsView {
   const geoms: BufferGeometry[] = [], edges: BufferGeometry[] = [];
   const tops: number[] = [];
@@ -71,13 +73,13 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
 
     // roof shape
     const obb = orientedBox(pts);
-    const rect = area / (obb.L * obb.W * 4) > (look ? 0.74 : 0.82);
+    const rect = area / (obb.L * obb.W * 4) > (look ? (look.roof === "hipped" ? 0.66 : 0.7) : 0.82);
     const tag = b.style?.roofShape;
     const small = b.heightM <= 13 && area < 320 && (b.kind === "residential" || b.kind === "other" || b.kind === "church" || b.kind === "school");
     const villa = pack?.roofShape === "gabled";
-    const pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : look ? look.roof !== "flat" && obb.W < 9 : villa ? obb.W < 9 : small && hash2(i, v) > 0.12);
+    const pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : look ? look.roof !== "flat" && obb.W < (look.roof === "hipped" || look.roof === "low" ? 14 : 9) : villa ? obb.W < 9 : small && hash2(i, v) > 0.12);
     const gambrel = pitched && (tag === "gambrel" || tag === "mansard" || (!tag && look?.roof === "gambrel" && obb.W >= 3.2));
-    const hipped = pitched && !gambrel && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && !villa && !look && hash2(v, 7) < 0.35) || (!tag && look?.roof === "gambrel"));
+    const hipped = pitched && !gambrel && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && !villa && !look && hash2(v, 7) < 0.35) || (!tag && (look?.roof === "gambrel" || look?.roof === "hipped")));
     const roofH = !pitched ? 0 : look ? Math.min(obb.W * look.pitch, look.maxRoofM) : Math.min(obb.W * (hipped ? 0.8 : 0.9), 5);
     const levels = b.style?.levels;
     const eave = look ? gAvg + (levels !== undefined ? Math.max(1, levels) * 2.8 + 0.4 : look.eaveM) : Math.max(gAvg + 2.6, top - roofH * 0.7);
@@ -105,7 +107,7 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     const n = g.attributes.position!.count;
     const col = new Float32Array(n * 3), fac = new Float32Array(n * 4);
     const uv = g.attributes.uv!, pos = g.attributes.position!;
-    const style = look ? (look.facadeStyle === "wood" ? 6 : 5) : b.heightM < 4.2 ? 4 : pack && (b.kind === "residential" || b.kind === "other" || b.kind === "commercial") ? (pack.facadeStyle === "wood" ? 6 : 5) : STYLE[b.kind];
+    const style = look ? FACADE_CODE[look.facadeStyle] : b.heightM < 4.2 ? 4 : pack && (b.kind === "residential" || b.kind === "other" || b.kind === "commercial") ? FACADE_CODE[pack.facadeStyle] : STYLE[b.kind];
     for (const grp of g.groups) {
       const side = grp.materialIndex === 1;
       const c = side ? wall : roof;
@@ -254,18 +256,25 @@ if (vFacade.w > -0.5) {
   if (h < 0.6) diffuseColor.rgb *= 0.8; // plinth
   else if (h < 0.75) diffuseColor.rgb *= 0.92;
   else if (style >= 5) {
-    // nordic packs: white window frames; villas also get vertical board lines
+    // style packs: white window frames; 6 vertical boards, 7 brick courses, 8 horizontal siding
     float fy = fract((h - 0.2) / 3.0);
-    float colW = style == 5 ? 2.8 : 3.4;
+    bool plain = style == 5 || style == 7;
+    float colW = plain ? 2.8 : 3.4;
     float fx = fract(u / colW);
     if (style == 6) diffuseColor.rgb *= 0.95 + 0.05 * step(0.14, fract(u / 0.32));
-    bool w = style == 5 ? (fx > 0.33 && fx < 0.67 && fy > 0.3 && fy < 0.8) : (fx > 0.37 && fx < 0.63 && fy > 0.36 && fy < 0.76);
-    bool f = style == 5 ? (fx > 0.29 && fx < 0.71 && fy > 0.25 && fy < 0.85) : (fx > 0.33 && fx < 0.67 && fy > 0.31 && fy < 0.81);
+    if (style == 8) diffuseColor.rgb *= 0.93 + 0.07 * step(0.18, fract(h / 0.24));
+    if (style == 7) {
+      float row = floor(h / 0.22);
+      bool mortar = fract(h / 0.22) < 0.14 || fract(u / 0.5 + 0.5 * mod(row, 2.0)) < 0.07;
+      diffuseColor.rgb = mortar ? mix(diffuseColor.rgb, vec3(0.86, 0.83, 0.77), 0.45) : diffuseColor.rgb * (0.95 + 0.08 * fract(sin(row * 12.9 + floor(u / 0.5) * 78.2) * 437.5));
+    }
+    bool w = plain ? (fx > 0.33 && fx < 0.67 && fy > 0.3 && fy < 0.8) : (fx > 0.37 && fx < 0.63 && fy > 0.36 && fy < 0.76);
+    bool f = plain ? (fx > 0.29 && fx < 0.71 && fy > 0.25 && fy < 0.85) : (fx > 0.33 && fx < 0.67 && fy > 0.31 && fy < 0.81);
     if (h < eave - 0.6) {
       if (w) diffuseColor.rgb = mix(WINDOW, diffuseColor.rgb, 0.12);
       else if (f) diffuseColor.rgb = TRIM;
     }
-    if (style == 6 && h > eave - 0.35) diffuseColor.rgb = TRIM; // eave trim board
+    if ((style == 6 || style == 8) && h > eave - 0.35) diffuseColor.rgb = TRIM; // eave trim board
   }
   else if (style < 4) {
     float fy = fract((h - 0.2) / 3.2), fl = floor((h - 0.2) / 3.2);

@@ -11,7 +11,7 @@ import type { Grid } from "../mapgen/grid";
 import type { AreaKind, Level, PropKind, Ring, Road, Vec2 } from "../mapgen/types";
 import { buildBridges } from "./bridges";
 import { buildBuildings, hash2 } from "./buildings";
-import { regionOf } from "../mapgen/region";
+import { regionOf, type Region } from "../mapgen/region";
 import { buildStyleDecor } from "./styleDecor";
 import { makeBarrier } from "./barrier";
 import { BuildingFade } from "./fade";
@@ -238,7 +238,11 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
       { geo: new BoxGeometry(0.1, 2.4, 0.1), color: PALETTE.slate, offset: [1.55, 1.2, -0.65] },
       { geo: new BoxGeometry(0.1, 2.4, 0.1), color: PALETTE.slate, offset: [-1.55, 1.2, -0.65] },
     ],
-    fence: [{ geo: new BoxGeometry(2.5, 1.1, 0.12), color: [PALETTE.offWhite, 0xb59474, PALETTE.sageDark], offset: [0, 0.55, 0] }],
+    fence: [{ geo: new BoxGeometry(2.5, region === "na" ? 1.7 : 1.1, 0.12), color: FENCE_COLORS[region ?? "default"], offset: [0, region === "na" ? 0.85 : 0.55, 0] }],
+    wall: [
+      { geo: new BoxGeometry(2.5, 1.0, 0.3), color: WALL_COLORS[region ?? "default"], offset: [0, 0.5, 0] },
+      { geo: new BoxGeometry(2.56, 0.09, 0.38), color: region === "uk" ? 0x8a8780 : 0xe9e4d8, offset: [0, 1.04, 0] },
+    ],
     hedge: [
       { geo: new BoxGeometry(2.55, 1.0, 0.8), color: [0x6f9f5c, 0x77a961, 0x6a9757], offset: [0, 0.5, 0] },
       { geo: new BoxGeometry(2.35, 0.3, 0.62), color: [0x86b86a, 0x7fae63], offset: [0, 1.12, 0] },
@@ -320,6 +324,16 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
 const roadClass = (r: Road) => (isCarRoad(r.kind) ? "car" : r.kind === "rail" ? "rail" : r.kind === "track" ? "track" : "foot");
 
 /** Flat meshes for areas, sidewalks, curbs, roads, lanes – used for the ground texture (or directly as a fallback). */
+// Garden boundaries per region: picket/panel fences and low garden walls in the local materials.
+const FENCE_COLORS: Record<Region | "default", number[]> = {
+  nordic: [PALETTE.offWhite, 0xb59474, PALETTE.sageDark], na: [0xb58a62, 0xa47a55, 0xc49a70, PALETTE.offWhite],
+  uk: [0x8a6a4c, 0x7d5f44, 0x6f7a5a], med: [0x3d4248, 0x5a5f55, PALETTE.offWhite], default: [PALETTE.offWhite, 0xb59474, PALETTE.sageDark],
+};
+const WALL_COLORS: Record<Region | "default", number[]> = {
+  nordic: [0xb9b4aa, 0xa9a49b], na: [0xc9c2b4, 0xb8a58c], uk: [0x9c4f3c, 0xa85a44, 0x8f4a3a, 0xb06450],
+  med: [0xf3eee4, 0xefe4c8, 0xe8d3ab, 0xf0dccb], default: [0xb9b4aa, 0xa9a49b, 0xc8beab],
+};
+
 function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: number }[] {
   const out: { geo: BufferGeometry; color: number; y: number }[] = [];
   const AREA_Y: Record<AreaKind, number> = { grass: 0.01, park: 0.02, forest: 0.03, garden: 0.035, plaza: 0.04, driveway: 0.045, parking: 0.05, water: 0.07 };
@@ -339,10 +353,11 @@ function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: nu
   }
   if (shore.length) out.push({ geo: flatGeometry(shore), color: COLORS.shore, y: 0.065 });
 
-  const sidewalk: number[] = [], curb: number[] = [], lanes: number[] = [], shoulder: number[] = [];
-  // Nordic villa streets: narrow asphalt with a gravel shoulder – no pavement, curbs or centre line.
-  const nordic = (level.meta.region ?? regionOf(level.meta.lat, level.meta.lon)) === "nordic";
-  const villaStreet = (r: Road) => nordic && (r.kind === "residential" || r.kind === "service") && level.profile?.kind !== "dense"
+  const sidewalk: number[] = [], curb: number[] = [], lanes: number[] = [], shoulder: number[] = [], verge: number[] = [];
+  // Villa streets by region: no centre line anywhere; nordic = gravel shoulder, no pavement; North America = grass
+  // verge between curb and sidewalk; Mediterranean = narrow pavements; UK = ordinary pavements.
+  const region = level.meta.region ?? regionOf(level.meta.lat, level.meta.lon);
+  const villaStreet = (r: Road) => !!region && (r.kind === "residential" || r.kind === "service") && level.profile?.kind !== "dense"
     && nearPlots(r);
   const plotPts = (level.plots ?? []).map((p) => p.polygon[0]!);
   function nearPlots(r: Road) {
@@ -356,9 +371,10 @@ function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: nu
     const c = roadClass(r);
     ribbon(classes[c], r.line, r.widthM, 0);
     const calm = c === "car" && villaStreet(r);
-    if (calm) ribbon(shoulder, r.line, r.widthM + 1.4, 0);
+    if (calm && region === "nordic") ribbon(shoulder, r.line, r.widthM + 1.4, 0);
     else if (c === "car" && r.kind !== "motorway") {
-      ribbon(sidewalk, r.line, r.widthM + 4.2, 0);
+      ribbon(sidewalk, r.line, r.widthM + (calm && region === "na" ? 6.2 : calm && region === "med" ? 2.6 : 4.2), 0);
+      if (calm && region === "na") ribbon(verge, r.line, r.widthM + 3.0, 0);
       ribbon(curb, r.line, r.widthM + 0.5, 0);
     }
     if (isCarRoad(r.kind) && r.widthM >= 6 && !calm) dashes(lanes, r.line, 0);
@@ -366,6 +382,7 @@ function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: nu
   const add = (verts: number[], color: number, y: number) => { if (verts.length) out.push({ geo: flatGeometry(verts), color, y }); };
   add(sidewalk, COLORS.sidewalk, 0.08);
   add(shoulder, PALETTE.gravel, 0.082);
+  add(verge, COLORS.area.garden, 0.083);
   add(classes.track, COLORS.track, 0.085);
   add(classes.foot, COLORS.footway, 0.09);
   add(curb, COLORS.curb, 0.095);
