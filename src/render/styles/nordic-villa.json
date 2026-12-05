@@ -1,16 +1,155 @@
 {
   "id": "nordic-villa",
   "name": "Nordic villa",
-  "regions": ["nordic"],
+  "regions": [
+    "nordic"
+  ],
   "context": "villa",
-  "facades": ["#b5473a", "#a9443a", "#c0503f", "#d9b04a", "#e0bc5c", "#f2efe8", "#ece9e2", "#c9ccc9", "#d3d5d1"],
+  "facades": [
+    "#b5473a",
+    "#a9443a",
+    "#c0503f",
+    "#d9b04a",
+    "#e0bc5c",
+    "#f2efe8",
+    "#ece9e2",
+    "#c9ccc9",
+    "#d3d5d1"
+  ],
   "trim": "#f9f7f2",
   "facadeStyle": "wood",
-  "roofsFlat": ["#4a4446", "#3d3a3c"],
-  "roofsPitched": ["#6b2f2a", "#7a3a30", "#34312f", "#3f3a38"],
-  "roofsLandmark": ["#7fb5a0"],
+  "roofsFlat": [
+    "#4a4446",
+    "#3d3a3c"
+  ],
+  "roofsPitched": [
+    "#6b2f2a",
+    "#7a3a30",
+    "#34312f",
+    "#3f3a38"
+  ],
+  "roofsLandmark": [
+    "#7fb5a0"
+  ],
   "roofShape": "gabled",
   "dormers": false,
-  "street": ["flagpoles", "mailboxes", "trampolines"],
-  "notes": "Detached 1–2 storey timber houses: falu red, mustard yellow, white and pale grey panels with white trim; gabled dark red/black tile roofs; hedges, picket fences, mailboxes, trampolines, flagpoles."
+  "street": [
+    "flagpoles",
+    "mailboxes",
+    "trampolines"
+  ],
+  "notes": "Detached 1–2 storey timber houses: falu red, mustard yellow, white and pale grey panels with white trim; gabled dark red/black tile roofs; hedges, picket fences, mailboxes, trampolines, flagpoles.",
+  "eras": {
+    "cottage": {
+      "name": "Stuga / torp",
+      "facades": [
+        "#b5473a",
+        "#a9443a",
+        "#c0503f",
+        "#b5473a",
+        "#e0bc5c",
+        "#ece9e2"
+      ],
+      "roofs": [
+        "#6b2f2a",
+        "#34312f",
+        "#7a3a30"
+      ],
+      "roof": "gabled",
+      "eaveM": 2.8,
+      "pitch": 0.9,
+      "maxRoofM": 4.2,
+      "porch": false,
+      "facadeStyle": "wood"
+    },
+    "egnahem": {
+      "name": "Egnahem 1920–50",
+      "facades": [
+        "#b5473a",
+        "#c0503f",
+        "#d9b04a",
+        "#e0bc5c",
+        "#f2efe8",
+        "#ece9e2",
+        "#c9ccc9",
+        "#efe2b8"
+      ],
+      "roofs": [
+        "#8a3b2e",
+        "#6b2f2a",
+        "#34312f",
+        "#3f3a38"
+      ],
+      "roof": "gabled",
+      "eaveM": 3.6,
+      "pitch": 1,
+      "maxRoofM": 5.6,
+      "porch": true,
+      "facadeStyle": "wood"
+    },
+    "sekelskifte": {
+      "name": "Sekelskiftesvilla 1900–30",
+      "facades": [
+        "#f2efe8",
+        "#f0deaa",
+        "#d6dcc2",
+        "#e4e1da",
+        "#ecd3b8",
+        "#d9b04a"
+      ],
+      "roofs": [
+        "#6b2f2a",
+        "#34312f",
+        "#5d636b",
+        "#7a3a30"
+      ],
+      "roof": "gambrel",
+      "eaveM": 5.4,
+      "pitch": 0.85,
+      "maxRoofM": 5.2,
+      "porch": true,
+      "facadeStyle": "wood"
+    },
+    "funkis": {
+      "name": "Funkis / modern",
+      "facades": [
+        "#f3f1ea",
+        "#e9e6df",
+        "#dcdcd6",
+        "#efe2c4"
+      ],
+      "roofs": [
+        "#50555d",
+        "#45494f"
+      ],
+      "roof": "flat",
+      "eaveM": 6,
+      "pitch": 0,
+      "maxRoofM": 0,
+      "porch": false,
+      "facadeStyle": "render"
+    },
+    "kedjehus": {
+      "name": "Kedjehus / radhus 1960–80",
+      "facades": [
+        "#6e4a32",
+        "#7a5638",
+        "#8b4b3c",
+        "#d8b46a",
+        "#f2efe8",
+        "#5d5a52"
+      ],
+      "roofs": [
+        "#34312f",
+        "#3f3a38",
+        "#4a3b33"
+      ],
+      "roof": "low",
+      "eaveM": 2.9,
+      "pitch": 0.32,
+      "maxRoofM": 1.6,
+      "porch": false,
+      "facadeStyle": "wood"
+    }
+  }
 }

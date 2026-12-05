@@ -8,6 +8,7 @@ import type { BuildingFade } from "./fade";
 import { FACADES, PALETTE, ROOFS } from "./palette";
 import type { Region } from "../mapgen/region";
 import { isLandmark, pickPack, type StylePack } from "./styles";
+import { villaEras, type EraLook } from "./villaEra";
 
 type Ground = (x: number, z: number) => number;
 
@@ -35,7 +36,7 @@ export interface BuildingsView {
  * (gabled/hipped, from roof:shape or for small rectangular houses), flat roofs with rooftop boxes, chimneys.
  * Windows and the plinth are painted in the shader from a per-vertex `facade` attribute (no extra geometry).
  */
-export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground, region?: Region): BuildingsView {
+export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground, region?: Region, fronts?: Map<number, [number, number]>): BuildingsView {
   const geoms: BufferGeometry[] = [], edges: BufferGeometry[] = [];
   const tops: number[] = [];
   const chimneys: Matrix4[] = [], boxes: Matrix4[] = [];
@@ -43,6 +44,9 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
   /** Which pack each building got (the street decor uses it). */
   const packs: (StylePack | null)[] = [];
   const wall = new Color(), roof = new Color(), tmp = new Color();
+  const areaOf = buildings.map((b) => Math.abs(ringArea(b.polygon)));
+  const packOf = buildings.map((b, i) => pickPack(region, b, areaOf[i]!));
+  const eraOf = villaEras(buildings, packOf, areaOf);
 
   buildings.forEach((b, i) => {
     const pts = b.polygon;
@@ -53,10 +57,13 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
 
     // colours: palette pick, nudged toward OSM building:colour / roof:colour when tagged
     const v = hash2(pts[0]![0], pts[0]![1]);
-    const area = Math.abs(ringArea(pts));
-    const pack = pickPack(region, b, area);
+    const area = areaOf[i]!;
+    const pack = packOf[i]!;
     packs.push(pack);
-    if (pack) wall.setStyle(pack.facades[Math.floor(v * pack.facades.length)]!);
+    const era = eraOf[i];
+    const look: EraLook | null = era && pack?.eras ? pack.eras[era] ?? null : null;
+    if (look) wall.setStyle(look.facades[Math.floor(v * look.facades.length)]!);
+    else if (pack) wall.setStyle(pack.facades[Math.floor(v * pack.facades.length)]!);
     else { const facades = FACADES[b.kind]; wall.setHex(facades[Math.floor(v * facades.length)]!); }
     // explicit OSM colour wins in a style pack (kept slightly soft so it still sits in the toy palette)
     if (b.style?.colour && tryColor(tmp, b.style.colour)) wall.lerp(tmp, pack ? 0.85 : 0.45);
@@ -64,18 +71,21 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
 
     // roof shape
     const obb = orientedBox(pts);
-    const rect = area / (obb.L * obb.W * 4) > 0.82;
+    const rect = area / (obb.L * obb.W * 4) > (look ? 0.74 : 0.82);
     const tag = b.style?.roofShape;
     const small = b.heightM <= 13 && area < 320 && (b.kind === "residential" || b.kind === "other" || b.kind === "church" || b.kind === "school");
     const villa = pack?.roofShape === "gabled";
-    const pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : villa ? obb.W < 9 : small && hash2(i, v) > 0.12);
-    const hipped = pitched && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && !villa && hash2(v, 7) < 0.35));
-    const roofH = pitched ? Math.min(obb.W * (hipped ? 0.8 : 0.9), 5) : 0;
-    const eave = Math.max(gAvg + 2.6, top - roofH * 0.7);
+    const pitched = rect && obb.W > 1.6 && (tag ? PITCHED_TAGS.has(tag) : look ? look.roof !== "flat" && obb.W < 9 : villa ? obb.W < 9 : small && hash2(i, v) > 0.12);
+    const gambrel = pitched && (tag === "gambrel" || tag === "mansard" || (!tag && look?.roof === "gambrel" && obb.W >= 3.2));
+    const hipped = pitched && !gambrel && (tag === "hipped" || tag === "pyramidal" || tag === "half-hipped" || (!tag && !villa && !look && hash2(v, 7) < 0.35) || (!tag && look?.roof === "gambrel"));
+    const roofH = !pitched ? 0 : look ? Math.min(obb.W * look.pitch, look.maxRoofM) : Math.min(obb.W * (hipped ? 0.8 : 0.9), 5);
+    const levels = b.style?.levels;
+    const eave = look ? gAvg + (levels !== undefined ? Math.max(1, levels) * 2.8 + 0.4 : look.eaveM) : Math.max(gAvg + 2.6, top - roofH * 0.7);
     const roofTop = eave + roofH;
+    if (look) tops[tops.length - 1] = Math.max(roofTop, eave);
 
     if (pack) {
-      const pal = isLandmark(b) ? pack.roofsLandmark : pitched ? pack.roofsPitched : pack.roofsFlat;
+      const pal = look ? look.roofs : isLandmark(b) ? pack.roofsLandmark : pitched ? pack.roofsPitched : pack.roofsFlat;
       roof.setStyle(pal[Math.floor(hash2(v, 3) * pal.length)]!);
       if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(tmp, 0.85);
       const hsl = { h: 0, s: 0, l: 0 };
@@ -95,7 +105,7 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     const n = g.attributes.position!.count;
     const col = new Float32Array(n * 3), fac = new Float32Array(n * 4);
     const uv = g.attributes.uv!, pos = g.attributes.position!;
-    const style = b.heightM < 4.2 ? 4 : pack && (b.kind === "residential" || b.kind === "other" || b.kind === "commercial") ? (pack.facadeStyle === "wood" ? 6 : 5) : STYLE[b.kind];
+    const style = look ? (look.facadeStyle === "wood" ? 6 : 5) : b.heightM < 4.2 ? 4 : pack && (b.kind === "residential" || b.kind === "other" || b.kind === "commercial") ? (pack.facadeStyle === "wood" ? 6 : 5) : STYLE[b.kind];
     for (const grp of g.groups) {
       const side = grp.materialIndex === 1;
       const c = side ? wall : roof;
@@ -114,8 +124,20 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     const parts: BufferGeometry[] = [g];
 
     if (pitched) {
-      const r = pitchedRoof(obb, eave, roofH, hipped, roof, wall);
+      const r = gambrel ? gambrelRoof(obb, eave, roofH, roof, wall) : pitchedRoof(obb, eave, roofH, hipped, roof, wall);
       parts.push(r);
+      // farstukvist: a small gabled entrance porch on the street side
+      const f = fronts?.get(i);
+      if (look?.porch && f && obb.L >= 3) {
+        const dirs = [[obb.vx, obb.vz, obb.W, obb.ux, obb.uz], [-obb.vx, -obb.vz, obb.W, obb.ux, obb.uz], [obb.ux, obb.uz, obb.L, obb.vx, obb.vz], [-obb.ux, -obb.uz, obb.L, obb.vx, obb.vz]] as const;
+        const [dx, dz, h, sx, sz] = dirs.reduce((a, d) => (d[0] * f[0] + d[1] * f[1] > a[0] * f[0] + a[1] * f[1] ? d : a));
+        const off = (hash2(v, 17) - 0.5) * 0.5 * (h === obb.W ? obb.L : obb.W);
+        const cx = obb.cx + dx * (h + 0.85) + sx * off, cz = obb.cz + dz * (h + 0.85) + sz * off;
+        const ph = 2.7;
+        parts.push(porchBox(cx, gAvg - 0.3, cz, Math.atan2(-dz, dx), ph + 0.3, wall));
+        const po = { cx, cz, ux: dx, uz: dz, vx: sx, vz: sz, L: 0.95, W: 1.3 };
+        parts.push(pitchedRoof(po, gAvg + ph, 1.2, false, roof, wall));
+      }
       if (hash2(v, 11) < 0.55) {
         const s = (hash2(v, 13) - 0.5) * obb.L;
         const cx = obb.cx + obb.ux * s + obb.vx * obb.W * 0.35, cz = obb.cz + obb.uz * s + obb.vz * obb.W * 0.35;
@@ -259,6 +281,57 @@ if (vFacade.w > -0.5) {
   }
 }`);
   });
+}
+
+/** Box (2.6 wide across, 1.7 deep) standing on the ground, rotated so its local +x points outward. Walls only colour. */
+function porchBox(x: number, y: number, z: number, rot: number, h: number, c: Color): BufferGeometry {
+  const g = new BoxGeometry(1.7, h, 2.6).toNonIndexed();
+  g.rotateY(rot);
+  g.translate(x, y + h / 2, z);
+  const n = g.attributes.position!.count;
+  const col = new Float32Array(n * 3);
+  for (let k = 0; k < n; k++) { col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; }
+  g.setAttribute("color", new BufferAttribute(col, 3));
+  g.setAttribute("facade", new BufferAttribute(new Float32Array(n * 4).map((_, k) => (k % 4 === 3 ? -1 : 0)), 4));
+  g.deleteAttribute("uv");
+  return g;
+}
+
+/** Gambrel ("brutet tak"): a steep lower slope and a flatter upper slope on each long side, five-sided gable ends. */
+function gambrelRoof(o: OBB, eave: number, h: number, roof: Color, wall: Color): BufferGeometry {
+  const ov = 0.3;
+  const L = o.L + ov, W = o.W + ov;
+  const P = (a: number, c: number, y: number) => [o.cx + o.ux * a + o.vx * c, y, o.cz + o.uz * a + o.vz * c];
+  const pos: number[] = [], col: number[] = [];
+  const centre = [o.cx, eave + h / 3, o.cz];
+  const tri = (a: number[], b: number[], c: number[], cc: Color) => {
+    const ux = b[0]! - a[0]!, uy = b[1]! - a[1]!, uz = b[2]! - a[2]!, vx = c[0]! - a[0]!, vy = c[1]! - a[1]!, vz = c[2]! - a[2]!;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const mx = (a[0]! + b[0]! + c[0]!) / 3 - centre[0]!, my = (a[1]! + b[1]! + c[1]!) / 3 - centre[1]!, mz = (a[2]! + b[2]! + c[2]!) / 3 - centre[2]!;
+    if (nx * mx + ny * my + nz * mz < 0) [b, c] = [c, b];
+    pos.push(...a, ...b, ...c);
+    for (let k = 0; k < 3; k++) col.push(cc.r, cc.g, cc.b);
+  };
+  const quad = (a: number[], b: number[], c: number[], d: number[], cc: Color) => { tri(a, b, c, cc); tri(a, c, d, cc); };
+  const kW = W * 0.62, kY = eave + h * 0.68, y0 = eave - 0.15, y1 = eave + h; // knee and ridge
+  for (const s of [1, -1]) {
+    quad(P(-L, s * W, y0), P(L, s * W, y0), P(L, s * kW, kY), P(-L, s * kW, kY), roof);
+    quad(P(-L, s * kW, kY), P(L, s * kW, kY), P(L, 0, y1), P(-L, 0, y1), roof);
+  }
+  for (const e of [1, -1]) {
+    const x = e * o.L;
+    const k = o.W * 0.62;
+    tri(P(x, o.W, eave), P(x, -o.W, eave), P(x, k, kY), wall);
+    tri(P(x, -o.W, eave), P(x, -k, kY), P(x, k, kY), wall);
+    tri(P(x, k, kY), P(x, -k, kY), P(x, 0, y1 - 0.05), wall);
+  }
+  quad(P(L, W, y0), P(-L, W, y0), P(-L, -W, y0), P(L, -W, y0), roof.clone().multiplyScalar(0.7));
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new Float32BufferAttribute(col, 3));
+  g.setAttribute("facade", new Float32BufferAttribute(new Float32Array((pos.length / 3) * 4).map((_, k) => (k % 4 === 3 ? -1 : 0)), 4));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Gabled or hipped roof over an oriented box, with a small overhang. Gable ends get the wall colour. */

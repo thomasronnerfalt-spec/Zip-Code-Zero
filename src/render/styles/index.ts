@@ -20,6 +20,8 @@ export interface StylePack {
   roofShape: "flat" | "gabled";
   dormers: boolean;
   street: string[];
+  /** Villa eras (house types by age) – see render/villaEra.ts. */
+  eras?: Record<string, import("../villaEra").EraLook>;
 }
 
 export const STYLE_PACKS: StylePack[] = [stoneCity as StylePack, villa as StylePack];

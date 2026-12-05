@@ -6,7 +6,8 @@ import { BRIDGE, Grid, ROAD, WATER } from "./grid";
 import { indexOsm, isClosed, relationRings, type OsmIndex } from "./osm";
 import { makeProjection } from "./project";
 import { computeProfile } from "./profile";
-import { plantHedges, scatterProps, scatterTrees } from "./props";
+import { scatterProps, scatterTrees } from "./props";
+import { makePlots } from "./plots";
 import { rngFor } from "./rng";
 import { placeSpawns } from "./spawns";
 import type { Area, AreaKind, Building, Level, OverpassResponse, Ring, Road, Tags, Vec2 } from "./types";
@@ -139,7 +140,7 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
   mark("lines", t);
 
   // Draw order: big soft areas first, water last.
-  const AREA_ORDER: Record<AreaKind, number> = { grass: 0, park: 1, forest: 2, plaza: 3, parking: 4, water: 5 };
+  const AREA_ORDER: Record<AreaKind, number> = { grass: 0, park: 1, forest: 2, garden: 2.5, plaza: 3, driveway: 3.5, parking: 4, water: 5 };
   areas.sort((a, b) => AREA_ORDER[a.kind] - AREA_ORDER[b.kind]);
 
   // ---- grid + scatter ----
@@ -160,7 +161,12 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
   const rng = rngFor("level", opts.lat.toFixed(5), opts.lon.toFixed(5), sizeM, seed);
   const trees = scatterTrees(grid, rng, treeNodes, treeRows, areas);
   const props = scatterProps(grid, rng, roads, areas, busStops, barriers);
-  props.push(...plantHedges(grid, roads, buildings));
+  // villa plots (own RNG stream, so the rest of the scatter is unchanged)
+  const plotGen = makePlots(grid, buildings, rngFor("plots", opts.lat.toFixed(5), opts.lon.toFixed(5), sizeM, seed));
+  props.push(...plotGen.props);
+  trees.push(...plotGen.trees);
+  areas.push(...plotGen.areas);
+  areas.sort((a, b) => AREA_ORDER[a.kind] - AREA_ORDER[b.kind]);
   grid.addBorder();
   mark("scatter", t);
 
@@ -176,7 +182,7 @@ export function generateLevel(osm: OverpassResponse, opts: GenerateOptions): Gen
       generated: opts.generated ?? new Date().toISOString(),
       tileId: tileAt(opts.lat, opts.lon).id,
     },
-    buildings, roads, areas, trees, props, spawns,
+    buildings, roads, areas, trees, props, spawns, plots: plotGen.plots,
     profile: computeProfile(grid, buildings, areas),
   };
   timings.total = Math.round((now() - t0) * 10) / 10;

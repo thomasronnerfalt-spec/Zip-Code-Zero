@@ -239,3 +239,18 @@ Choices made while building the demo, and why. Newest at the bottom.
   0.33 s (walking: 4 m every 0.5 s) – and aim is wild (spread ×2.2). Following members run along.
 - It is a held control in the sim's `input` command (`sprint`), so replays and bots stay deterministic; old replays
   without the field still play the same.
+
+## Villa areas: plots + house eras (2026-12-05, user request "Tomter + husvariation")
+- OSM rarely maps plot boundaries, so `mapgen/plots.ts` derives them: each villa (house types, or ≤ 10 m tall
+  residential 45–420 m²) floods outward up to 16 m, stopped by roads, water and other buildings (small sheds/garages
+  pass). The traced outline becomes a lawn ("garden" area), a gravel "driveway" strip to the street, a street edge
+  (hedge 55 % / fence 30 % / open 15 %) with a gate gap, side fences/hedges between neighbours (drawn once, 40 % gaps)
+  and 1–4 garden trees, mostly behind the house. Own RNG stream, so other generation is unchanged. Caps keep big
+  areas bounded (400 plots, 1400 props, 900 trees).
+- Houses get an era (`render/villaEra.ts`, render only, no gameplay effect): torp/cottage (falu red, low gable),
+  egnahem, sekelskifte (gambrel roof, porch), funkis (flat, rendered) and kedjehus (≥ 3 identical footprints in a row,
+  low roof). Picked by OSM levels/size with a stable hash; palettes live in nordic-villa.json `eras`.
+  A farstukvist is placed on the side facing the plot's street front.
+- Nordic villa streets (residential/service next to plots) drop pavement, curbs and centre dashes for a gravel
+  shoulder – that is what Swedish villa streets look like. Through-roads keep pavements.
+- Bots after the change: novice 23 / aggressive 72 / stealth 55 / tactical 89 %, 0 errors – within noise of before.

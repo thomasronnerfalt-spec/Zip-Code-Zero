@@ -5,7 +5,7 @@ export type Vec2 = [number, number];
 export type Ring = Vec2[]; // open ring (first point NOT repeated at the end)
 
 export type BuildingKind = "residential" | "commercial" | "industrial" | "school" | "church" | "other";
-export type AreaKind = "park" | "grass" | "forest" | "water" | "parking" | "plaza";
+export type AreaKind = "park" | "grass" | "forest" | "water" | "parking" | "plaza" | "garden" | "driveway";
 export type PropKind = "car" | "dumpster" | "busstop" | "fence" | "crates" | "hedge";
 export type RoadKind =
   | "motorway" | "primary" | "secondary" | "tertiary" | "residential" | "service"
@@ -90,6 +90,8 @@ export interface Level {
   terrain?: Terrain;
   /** What kind of place this is (M10, design update §6) – missions and alien placement react to it. */
   profile?: TerrainProfile;
+  /** Villa plots derived around small houses (mapgen/plots.ts): lawn outline + which way the street is. */
+  plots?: { building: number; polygon: Ring; front: Vec2 | null; edge: "hedge" | "fence" | "open" }[];
 }
 
 import type { Terrain } from "./elevation";

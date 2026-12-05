@@ -23,7 +23,7 @@ export const COLORS = {
   ground: 0xd8dcb8,
   outside: 0xbfc3a6,
   skirt: 0xb59a76,
-  area: { grass: 0xb5d38c, park: 0xa3cb84, forest: 0x86b674, water: PALETTE.water, parking: 0xc3c4c6, plaza: 0xe8dfcc } as Record<AreaKind, number>,
+  area: { grass: 0xb5d38c, park: 0xa3cb84, forest: 0x86b674, water: PALETTE.water, parking: 0xc3c4c6, plaza: 0xe8dfcc, garden: 0x9fc77e, driveway: 0xc8c0ae } as Record<AreaKind, number>,
   shore: 0xe9dcb8,
   road: PALETTE.asphalt,
   sidewalk: PALETTE.pavement,
@@ -130,7 +130,8 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
   // ---- buildings ----
   const fade = new BuildingFade(grid, level.buildings.map(() => 0));
   const region = level.meta.region ?? regionOf(level.meta.lat, level.meta.lon); // older cached levels lack meta.region
-  const bv = buildBuildings(level.buildings, fade, ground, region);
+  const fronts = new Map<number, [number, number]>((level.plots ?? []).filter((p) => p.front).map((p) => [p.building, p.front as [number, number]]));
+  const bv = buildBuildings(level.buildings, fade, ground, region, fronts);
   fade.setHeights(bv.tops);
   disposables.push(bv);
   for (const m of bv.meshes) group.add(m);
@@ -321,7 +322,7 @@ const roadClass = (r: Road) => (isCarRoad(r.kind) ? "car" : r.kind === "rail" ? 
 /** Flat meshes for areas, sidewalks, curbs, roads, lanes – used for the ground texture (or directly as a fallback). */
 function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: number }[] {
   const out: { geo: BufferGeometry; color: number; y: number }[] = [];
-  const AREA_Y: Record<AreaKind, number> = { grass: 0.01, park: 0.02, forest: 0.03, plaza: 0.04, parking: 0.05, water: 0.07 };
+  const AREA_Y: Record<AreaKind, number> = { grass: 0.01, park: 0.02, forest: 0.03, garden: 0.035, plaza: 0.04, driveway: 0.045, parking: 0.05, water: 0.07 };
   const byKind = new Map<AreaKind, BufferGeometry[]>();
   const shore: number[] = [];
   for (const a of level.areas) {
@@ -338,20 +339,33 @@ function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: nu
   }
   if (shore.length) out.push({ geo: flatGeometry(shore), color: COLORS.shore, y: 0.065 });
 
-  const sidewalk: number[] = [], curb: number[] = [], lanes: number[] = [];
+  const sidewalk: number[] = [], curb: number[] = [], lanes: number[] = [], shoulder: number[] = [];
+  // Nordic villa streets: narrow asphalt with a gravel shoulder – no pavement, curbs or centre line.
+  const nordic = (level.meta.region ?? regionOf(level.meta.lat, level.meta.lon)) === "nordic";
+  const villaStreet = (r: Road) => nordic && (r.kind === "residential" || r.kind === "service") && level.profile?.kind !== "dense"
+    && nearPlots(r);
+  const plotPts = (level.plots ?? []).map((p) => p.polygon[0]!);
+  function nearPlots(r: Road) {
+    let n = 0;
+    for (const q of r.line) for (const p of plotPts) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 30) { n++; break; }
+    return n >= Math.max(1, r.line.length * 0.4);
+  }
   const classes = { car: [] as number[], rail: [] as number[], track: [] as number[], foot: [] as number[] };
   for (const r of level.roads) {
     if (r.bridge) continue; // drawn raised by buildBridges
     const c = roadClass(r);
     ribbon(classes[c], r.line, r.widthM, 0);
-    if (c === "car" && r.kind !== "motorway") {
+    const calm = c === "car" && villaStreet(r);
+    if (calm) ribbon(shoulder, r.line, r.widthM + 1.4, 0);
+    else if (c === "car" && r.kind !== "motorway") {
       ribbon(sidewalk, r.line, r.widthM + 4.2, 0);
       ribbon(curb, r.line, r.widthM + 0.5, 0);
     }
-    if (isCarRoad(r.kind) && r.widthM >= 6) dashes(lanes, r.line, 0);
+    if (isCarRoad(r.kind) && r.widthM >= 6 && !calm) dashes(lanes, r.line, 0);
   }
   const add = (verts: number[], color: number, y: number) => { if (verts.length) out.push({ geo: flatGeometry(verts), color, y }); };
   add(sidewalk, COLORS.sidewalk, 0.08);
+  add(shoulder, PALETTE.gravel, 0.082);
   add(classes.track, COLORS.track, 0.085);
   add(classes.foot, COLORS.footway, 0.09);
   add(curb, COLORS.curb, 0.095);

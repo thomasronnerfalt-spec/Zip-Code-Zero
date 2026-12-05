@@ -12,6 +12,7 @@ const PLACES_ALL = [
   { name: "Vasastan", lat: 59.3435, lon: 18.0445, pack: "nordic-stone-city" },
   { name: "Djursholm", lat: 59.3985, lon: 18.0866, pack: "nordic-villa" },
   { name: "Enskede", lat: 59.2862, lon: 18.0745, pack: "nordic-villa" },
+  { name: "Slagrutevagen", lat: 59.4029, lon: 18.0267, pack: "nordic-villa", spot: { x: 0, z: 0 } },
 ];
 const PLACES = ONLY ? PLACES_ALL.filter((p) => p.name === ONLY) : PLACES_ALL;
 const out = "test-results/screenshots/style-packs";
@@ -25,7 +26,7 @@ for (const p of PLACES) {
   await page.goto(`http://localhost:5199/?lat=${p.lat}&lon=${p.lon}&size=400&seed=2&mission=beacon&name=${encodeURIComponent(p.name)}`);
   await page.waitForFunction(() => (window as any).__zcz?.state === "playing", null, { timeout: 90_000 });
   await page.waitForTimeout(3500); // let the mission banner fade
-  const spot = await page.evaluate((id) => { const z = (window as any).__zcz; const s = z.packSpot(id); if (s) z.teleport(s.x, s.z); return s; }, p.pack);
+  const spot = await page.evaluate(([id, fixed]) => { const z = (window as any).__zcz; const s = fixed ?? z.packSpot(id); if (s) z.teleport(s.x, s.z); return s; }, [p.pack, (p as { spot?: { x: number; z: number } }).spot ?? null] as const);
   console.log(p.name, p.pack, spot);
   await page.waitForTimeout(1200);
   const file = p.name.toLowerCase().replace(/[^a-z]+/g, "-");
