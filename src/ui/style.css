@@ -77,7 +77,7 @@ button.secondary { background: #fff; color: var(--ink); }
 .hud-top button { pointer-events: auto; font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #fff; color: var(--ink); }
 
 /* ---- minimap ---- */
-.minimap { position: absolute; right: 12px; bottom: 34px; border: 3px solid var(--ink); border-radius: 12px; overflow: hidden; background: #e4e8cc; box-shadow: 0 4px 0 rgba(0,0,0,0.18); }
+.minimap { position: absolute; right: 12px; bottom: calc(34px + var(--credit-extra, 0px)); border: 3px solid var(--ink); border-radius: 12px; overflow: hidden; background: #e4e8cc; box-shadow: 0 4px 0 rgba(0,0,0,0.18); }
 .minimap canvas { display: block; }
 .minimap-n { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font: 800 11px system-ui, sans-serif; color: var(--ink); background: rgba(255,255,255,0.85); padding: 0 5px; border-radius: 6px; }
 

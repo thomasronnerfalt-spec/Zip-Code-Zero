@@ -14,7 +14,11 @@ export interface EraLook {
   eaveM: number; pitch: number; maxRoofM: number; porch: boolean; facadeStyle: FacadeKind;
 }
 /** Which eras a pack mixes, per size bucket (weights in order), and the era for rows of identical houses. */
-export interface EraMix { tall: [EraId, number][]; large: [EraId, number][]; mid: [EraId, number][]; small: [EraId, number][]; row?: EraId }
+export interface EraMix {
+  tall: [EraId, number][]; large: [EraId, number][]; mid: [EraId, number][]; small: [EraId, number][]; row?: EraId;
+  /** When the real build year is known (realism enrichment): first entry whose year bound is above it wins, e.g. [[1945,"a"],[1990,"b"],[9999,"c"]]. */
+  byYear?: [number, EraId][];
+}
 
 const pick = (v: number, table: [EraId, number][]): EraId => {
   if (!table.length) return "";
@@ -24,7 +28,7 @@ const pick = (v: number, table: [EraId, number][]): EraId => {
 };
 
 /** Era per building (null for buildings that aren't villas of a pack with eras). */
-export function villaEras(buildings: Building[], packs: (StylePack | null)[], areas: number[]): (EraId | null)[] {
+export function villaEras(buildings: Building[], packs: (StylePack | null)[], areas: number[], years?: (number | undefined)[]): (EraId | null)[] {
   const isV = (i: number) => packs[i]?.context === "villa" && !!packs[i]?.eras && !!packs[i]?.eraMix && (buildings[i]!.kind === "residential" || buildings[i]!.kind === "other") && areas[i]! >= 45;
   const info = buildings.map((b, i) => {
     if (!isV(i)) return null;
@@ -44,6 +48,8 @@ export function villaEras(buildings: Building[], packs: (StylePack | null)[], ar
     }
     const mix = packs[i]!.eraMix!;
     if (twins >= 3 && mix.row) return mix.row;
+    const year = years?.[i];
+    if (year !== undefined && mix.byYear) { const hit = mix.byYear.find(([y]) => year < y); if (hit) return hit[1]; }
     const levels = b.style?.levels;
     const v = hash2(me.cx * 0.7, me.cz * 1.3);
     const e = pick(v, levels !== undefined && levels >= 2 ? mix.tall : me.a > 170 ? mix.large : me.a >= 90 ? mix.mid : mix.small);

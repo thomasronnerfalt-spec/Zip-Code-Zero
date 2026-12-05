@@ -49,7 +49,7 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
   const wall = new Color(), roof = new Color(), tmp = new Color();
   const areaOf = buildings.map((b) => Math.abs(ringArea(b.polygon)));
   const packOf = buildings.map((b, i) => pickPack(region, b, areaOf[i]!));
-  const eraOf = villaEras(buildings, packOf, areaOf);
+  const eraOf = villaEras(buildings, packOf, areaOf, enrich ? buildings.map((b) => enrich[b.id]?.yearBuilt) : undefined);
 
   buildings.forEach((b, i) => {
     const pts = b.polygon;
@@ -122,6 +122,8 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
       if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(tmp, 0.4);
       if (!pitched) roof.copy(wall).lerp(roof, 0.75);
     }
+    // realism pipeline: roof colour measured from aerial photos (already in toy-palette tones)
+    if (en?.roofColor && (en.roofColorConfidence ?? 0) >= MIN_CONFIDENCE && tryColor(tmp, en.roofColor)) roof.copy(tmp);
 
     // walls (+ flat roof cap)
     const g = new ExtrudeGeometry(toShape(pts, b.holes), { depth: eave - bottom, bevelEnabled: false, curveSegments: 1 });

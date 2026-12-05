@@ -40,8 +40,11 @@ export function showHud(root: HTMLElement, o: { name: string; reportText: () => 
     </div>
     <div class="hud-banner" data-banner hidden><b data-btitle></b><span data-bsub></span></div>
     <div class="hud-help">WASD move · Shift run · Click fire · E interact · Space pause · C crouch · F takedown · G/X throw · Tab/1-3 switch · H follow/hold · V cones · Q/E turn · Esc menu</div>
-    <footer>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>${o.credit ? `<br><span class="credit3d">3D: ${o.credit.replace(/[<>&]/g, "")}</span>` : ""}</footer>`;
+    <footer>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>${o.credit ? o.credit.split(" · ").map((c, i) => `<br><span class="credit3d">${i === 0 && /3DBAG|3D/i.test(c) ? "3D: " : ""}${c.replace(/[<>&]/g, "")}</span>`).join("") : ""}</footer>`;
   root.appendChild(el);
+  // each extra credit line lifts the minimap so the attribution stays readable
+  const extra = Math.max(0, (o.credit ? o.credit.split(" · ").length : 0) - 1);
+  document.documentElement.style.setProperty("--credit-extra", `${extra ? extra * 15 + 12 : 0}px`);
   const fpsEl = el.querySelector<HTMLElement>("[data-fps]")!;
   const alertEl = el.querySelector<HTMLElement>("[data-alert]")!;
   const promptEl = el.querySelector<HTMLElement>("[data-prompt]")!;
@@ -106,6 +109,6 @@ export function showHud(root: HTMLElement, o: { name: string; reportText: () => 
       clearTimeout(bannerTimer);
       bannerTimer = window.setTimeout(() => (bannerEl.hidden = true), tuning.mission.bannerSeconds * 1000);
     },
-    remove: () => el.remove(),
+    remove: () => { el.remove(); document.documentElement.style.removeProperty("--credit-extra"); },
   };
 }

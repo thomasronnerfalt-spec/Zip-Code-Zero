@@ -175,6 +175,20 @@
         0.5
       ]
     ],
-    "row": "rijtjes"
+    "row": "rijtjes",
+    "byYear": [
+      [
+        1945,
+        "vrijstaand"
+      ],
+      [
+        1990,
+        "twee"
+      ],
+      [
+        9999,
+        "nieuwbouw"
+      ]
+    ]
   }
 }

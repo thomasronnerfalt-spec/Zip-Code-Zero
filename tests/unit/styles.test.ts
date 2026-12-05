@@ -95,3 +95,16 @@ describe("regional style packs", () => {
     }
   });
 });
+
+describe("villa eras from real build years", () => {
+  it("Dutch villas use the measured build year when the realism enrichment has one", async () => {
+    const { villaEras } = await import("../../src/render/villaEra");
+    const villa = STYLE_PACKS.find((p) => p.id === "dutch-villa")!;
+    const sq = (x: number, s: number): [number, number][] => [[x, 0], [x + s, 0], [x + s, s * 0.8], [x, s * 0.8]];
+    const hs = [b({ id: "a", polygon: sq(0, 12) }), b({ id: "c", polygon: sq(60, 11) }), b({ id: "d", polygon: sq(120, 13) })];
+    const areas = [115, 97, 135];
+    expect(villaEras(hs, hs.map(() => villa), areas, [1928, 1968, 2004])).toEqual(["vrijstaand", "twee", "nieuwbouw"]);
+    const guessed = villaEras(hs, hs.map(() => villa), areas);
+    guessed.forEach((e) => expect(Object.keys(villa.eras!)).toContain(e));
+  });
+});

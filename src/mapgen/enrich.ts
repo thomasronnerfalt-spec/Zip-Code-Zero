@@ -12,6 +12,9 @@ export interface BuildingEnrichment {
   eaveHeightM?: number;
   ridgeHeightM?: number;
   yearBuilt?: number;
+  /** Roof colour measured from aerial photos, already snapped to the toy roof palette ("#rrggbb"). */
+  roofColor?: string;
+  roofColorConfidence?: number;
   confidence: number;
 }
 export interface Enrichment { attribution: string[]; buildings: Record<string, BuildingEnrichment> }

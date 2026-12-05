@@ -329,3 +329,13 @@ Choices made while building the demo, and why. Newest at the bottom.
   pipeline's local output this way). HUD credit: "3D: © 3DBAG by tudelft3d and 3DGI" when enrichment is used.
 - Privacy: the tile requests reveal which ~400 m tiles are played to GitHub Pages – the same kind of information
   the map fetch already sends to Overpass; no personal data is sent.
+
+## Realism enrichment P3: roof colours and Dutch build years (2026-12-05)
+
+- **Measured roof colour wins over the pack palette** when the pipeline's colour confidence is ≥ 0.5, also for roofs
+  whose shape is "complex" (the colour does not depend on the shape). The pipeline already snaps it to toy tones,
+  so the game uses it as is.
+- **Dutch villas pick their era from the real build year** (3DBAG/BAG) when known: before 1945 → vrijstaand,
+  1945–1989 → twee-onder-een-kap, 1990+ → nieuwbouw. Rows of identical houses keep the rijtjes era. This is a
+  `byYear` table on a pack's `eraMix`, so other packs can opt in when their region gets build years.
+- The HUD credit line now also names "Beeldmateriaal.nl" (aerial photos, CC BY 4.0) when tiles carry it.

@@ -46,13 +46,20 @@ for (const p of PLACES) {
   console.log("shot", p.name, `${enriched}/${buildings} buildings enriched`);
 }
 await browser.close();
+// check images made by the pipeline repo's scripts (flat-check.ts, colour-check.ts)
+const CHECKS = [
+  { img: "colour-check-utrecht.png", title: "Check: roof colours (Utrecht)", text: "Aerial crop with the footprint (cyan); band below: raw median (left third) and the palette colour the game uses (right)." },
+  { img: "flat-check-large.png", title: "Check: large roofs classed flat", text: "Top row: nearly pure flats. Rest: flats with 10–30 % sloped area (yellow bar = sloped share × 2). They are flat blocks with small pitched parts." },
+  { img: "flat-check-small.png", title: "Check: small roofs classed flat (≤ 250 m²)", text: "Mostly canal houses with a narrow pitched/mansard front and a flat roof behind, so “flat” is the better primitive." },
+];
 const metrics = existsSync(join(dataDir, "metrics.json")) ? readFileSync(join(dataDir, "metrics.json"), "utf8") : "{}";
 writeFileSync(join(reportDir, "index.html"), `<!doctype html><meta charset="utf-8"><title>Realism pilot – plain vs enriched</title>
 <style>body{font:15px system-ui;margin:24px;background:#f6f4ef;color:#222}h2{margin-top:32px}.pair{display:flex;gap:10px}.pair figure{margin:0;flex:1}.pair img{width:100%;border-radius:8px}figcaption{font-weight:600;margin:4px 0}pre{background:#fff;padding:12px;border-radius:8px;overflow:auto}td,th{padding:4px 10px;text-align:left}</style>
 <h1>Realism pilot – plain vs enriched</h1>
-<p>Same level, seed and camera. Left: the game today (OSM + style packs). Right: with realism-pipeline roof shapes, ridge directions and heights (3DBAG). Score each place 1–5 for “looks more like the real place”.</p>
+<p>Same level, seed and camera. Left: the game today (OSM + style packs). Right: with realism-pipeline roof shapes, ridge directions and heights (3DBAG) and roof colours from aerial photos (Beeldmateriaal.nl). Score each place 1–5 for “looks more like the real place”.</p>
 <table><tr><th>Place</th><th>Buildings with real roof data</th><th>Score (1–5)</th></tr>${rows.map((r) => `<tr><td>${r.name}</td><td>${r.enriched} / ${r.buildings}</td><td></td></tr>`).join("")}</table>
 ${rows.map((r) => `<h2>${r.name}</h2><div class="pair"><figure><figcaption>Plain</figcaption><img src="img/${r.file}-plain.png"></figure><figure><figcaption>Enriched</figcaption><img src="img/${r.file}-enriched.png"></figure></div>`).join("\n")}
+${CHECKS.filter((c) => existsSync(join(reportDir, "img", c.img))).map((c) => `<h2>${c.title}</h2><p>${c.text}</p><img src="img/${c.img}" style="max-width:100%;border-radius:8px">`).join("\n")}
 <h2>Pipeline metrics</h2><pre>${metrics.replace(/[<>&]/g, "")}</pre>
-<p><small>Map data © OpenStreetMap contributors (ODbL) · 3D building data © 3DBAG by tudelft3d and 3DGI (CC BY 4.0)</small></p>`);
+<p><small>Map data © OpenStreetMap contributors (ODbL) · 3D building data © 3DBAG by tudelft3d and 3DGI (CC BY 4.0) · Aerial photos © Beeldmateriaal.nl (CC BY 4.0)</small></p>`);
 console.log("report →", join(reportDir, "index.html"));
