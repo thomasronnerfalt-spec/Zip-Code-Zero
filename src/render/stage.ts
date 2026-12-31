@@ -1,7 +1,10 @@
 import {
   type Camera,
-  AmbientLight, Color, DirectionalLight, Fog, HemisphereLight, PCFShadowMap, Scene, WebGLRenderer, type Object3D,
+  AmbientLight, BackSide, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, Scene, ShaderMaterial,
+  SphereGeometry, WebGLRenderer, type Object3D,
 } from "three";
+import { facadeUniforms } from "./buildings";
+import { MOODS, moodUniforms, type Mood } from "./mood";
 import { CameraRig } from "./cameraRig";
 import { Post, loadGfx } from "./post";
 
@@ -15,6 +18,13 @@ export class Stage {
   readonly sun: DirectionalLight;
   private world: Object3D | null = null;
   readonly post: Post;
+  private readonly hemi: HemisphereLight;
+  private readonly amb: AmbientLight;
+  private sunOff: [number, number, number] = [60, 120, 35];
+  /** Gradient sky dome (follows the camera; hidden during the dive). */
+  private readonly sky: Mesh;
+  private readonly skyMat: ShaderMaterial;
+  mood: Mood = MOODS.day;
 
   constructor(container: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -29,8 +39,19 @@ export class Stage {
     this.rig = new CameraRig(1);
     this.post = new Post(this.renderer, this.scene, this.rig.camera, loadGfx());
 
-    this.scene.add(new HemisphereLight(0xffffff, 0x8a9a6a, 0.95));
-    this.scene.add(new AmbientLight(0xffffff, 0.25));
+    this.hemi = new HemisphereLight(0xffffff, 0x8a9a6a, 0.95);
+    this.amb = new AmbientLight(0xffffff, 0.25);
+    this.scene.add(this.hemi, this.amb);
+    this.skyMat = new ShaderMaterial({
+      uniforms: { uZenith: { value: new Color(0x8ec9e8) }, uHorizon: { value: new Color(0xcfe9f3) } },
+      vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "uniform vec3 uZenith; uniform vec3 uHorizon; varying vec3 vDir; void main() { float t = smoothstep(-0.05, 0.55, vDir.y); gl_FragColor = vec4(mix(uHorizon, uZenith, t), 1.0); }",
+      side: BackSide, depthWrite: false, fog: false,
+    });
+    this.sky = new Mesh(new SphereGeometry(950, 24, 12), this.skyMat);
+    this.sky.renderOrder = -1;
+    this.sky.frustumCulled = false;
+    this.scene.add(this.sky);
     this.sun = new DirectionalLight(0xfff4e0, 1.7);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -48,6 +69,28 @@ export class Stage {
     if (this.world) this.scene.remove(this.world);
     this.world = obj;
     if (obj) this.scene.add(obj);
+  }
+
+  /** Lighting mood (render only): sun, sky, fog, lit windows, lamp glow, cloud shadows. */
+  setMood(m: Mood) {
+    this.mood = m;
+    this.sun.color.setHex(m.sun);
+    this.sun.intensity = m.sunI;
+    this.sunOff = m.sunOff;
+    (this.sun.shadow as unknown as { intensity: number }).intensity = m.shadowStrength;
+    this.hemi.color.setHex(m.hemiSky);
+    this.hemi.groundColor.setHex(m.hemiGround);
+    this.hemi.intensity = m.hemiI;
+    this.amb.color.setHex(m.amb);
+    this.amb.intensity = m.ambI;
+    (this.scene.background as Color).setHex(m.horizon);
+    const fog = this.scene.fog as Fog;
+    fog.color.setHex(m.horizon); fog.near = m.fogNear; fog.far = m.fogFar;
+    this.skyMat.uniforms.uZenith!.value.setHex(m.zenith);
+    this.skyMat.uniforms.uHorizon!.value.setHex(m.horizon);
+    facadeUniforms.uNight.value = m.night;
+    moodUniforms.uLamp.value = m.night;
+    moodUniforms.uCloud.value = m.clouds;
   }
 
   resize() {
@@ -68,7 +111,8 @@ export class Stage {
       cam.right = cam.top = ext;
       cam.updateProjectionMatrix();
     }
-    this.sun.position.set(f.x + 60, 120, f.z + 35);
+    this.sun.position.set(f.x + this.sunOff[0], this.sunOff[1], f.z + this.sunOff[2]);
+    this.sky.position.copy(this.rig.camera.position);
     this.sun.target.position.copy(f);
   }
 
@@ -86,7 +130,9 @@ export class Stage {
     const bg = this.scene.background, fog = this.scene.fog;
     this.scene.background = null;
     this.scene.fog = null;
+    this.sky.visible = false;
     r.render(this.scene, camera);
+    this.sky.visible = true;
     this.scene.background = bg;
     this.scene.fog = fog;
     r.autoClear = true;

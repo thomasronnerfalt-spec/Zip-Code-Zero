@@ -37,7 +37,23 @@ chimneys, cornice, string course and granite plinth on street/yard edges, free-s
 with balcony rows and a parapet, windows with sky reflection, curtains, recess shadow and glazing bars, standing
 seams on metal roofs, tagged OSM colours toned down to the palette.
 
-## Step 3 – materials, ground and water
+## Step 3 – materials, ground and water (render/groundPaint.ts)
+Procedural surfaces painted into the ground texture once per level: asphalt grain and patch repairs, 1.5 m pavement
+slabs, cobbles on pedestrian streets and squares, mottled lawns and forest floor, open yards as grass patches and
+worn ground (more grass where the measured green share is higher). Water is cut out of the ground and drawn 0.55 m
+lower with granite quay walls (earth banks outside dense places), animated ripples and a sky fresnel. Facades get
+subtle plaster unevenness and splash dirt. The toon shading stays (it matches the characters, spec §6d).
+
 ## Step 4 – street life
-## Step 5 – moods and finish
-(see DECISIONS.md for what each step changed)
+Shopfronts in ~45 % of city ground floors (all commercial ones): display windows, doors, a dark fascia, awnings in
+six canvas colours on the street side. Stockholm streets also get benches and green litter bins; boats moor along
+quays wide enough for them. Nothing new is cover: all of it is render only and none of it blocks movement or sight.
+
+## Step 5 – moods and finish (render/mood.ts, render/ambience.ts)
+Four lighting moods picked per level (seed + place; `?mood=day|golden|overcast|dusk` overrides): clear day, golden
+hour, overcast, dusk with ~40 % lit windows, glowing lamps and warm light pools. A gradient sky dome, drifting cloud
+shadows on the ground, gulls circling, and a low-detail city / villa ring / woods beyond the alien barrier that
+fades into the fog.
+
+**Budget after the pass**: 256–324 meshes (incl. characters and effects), 110–206 k triangles, 60 fps on the dev GPU
+in all six places. Before/after sheets: `npx tsx scripts/dev/aa-compare.ts` → `test-results/aa/compare-*.png`.

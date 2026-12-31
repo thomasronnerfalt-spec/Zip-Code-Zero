@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Euler, Float32BufferAttribute,
-  Group, IcosahedronGeometry, InstancedMesh, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
+  Group, IcosahedronGeometry, InstancedMesh, LinearMipmapLinearFilter, Matrix4, Mesh,
   MeshToonMaterial, Object3D, OrthographicCamera, PlaneGeometry, Quaternion, Scene, Shape, ShapeGeometry, Vector2,
   Vector3, WebGLRenderTarget, type LineSegments, type Material, type WebGLRenderer,
 } from "three";
@@ -19,6 +19,11 @@ import { BuildingFade } from "./fade";
 import { buildInfestation } from "./infestation";
 import { makeBeacon, makeExtraction } from "./models";
 import { PALETTE } from "./palette";
+import { buildWater, holeMaterial, NOISE_GLSL, patternMaterial, waterUniforms, type Pattern } from "./groundPaint";
+import { buildEdgeFill, buildGulls, buildLightPools } from "./ambience";
+import { lampMaterial, moodUniforms } from "./mood";
+import { STYLE_PACKS } from "./styles";
+import { FACADES } from "./palette";
 
 export const COLORS = {
   ground: 0xd8dcb8,
@@ -84,11 +89,28 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
   }
   const mapTex = renderer ? paintGround(renderer, level, keep) : null;
   const groundMat = keep(new MeshToonMaterial({ color: mapTex ? 0xffffff : groundTint(COLORS.ground, level.enrichment?.green), ...(mapTex ? { map: mapTex } : {}) }));
+  // AA pass: cloud shadows drifting over the ground (strength from the mood)
+  groundMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uCloud = moodUniforms.uCloud;
+    sh.uniforms.uTime = moodUniforms.uTime;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vGP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGP = position.xz;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGP;\nuniform float uCloud;\nuniform float uTime;\n" + NOISE_GLSL)
+      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= 1.0 - uCloud * smoothstep(0.42, 0.68, fbm(vGP * 0.006 + vec2(uTime * 0.012, uTime * 0.005)));");
+  };
+  groundMat.customProgramCacheKey = () => "aa-ground";
   const groundMesh = new Mesh(groundGeo, groundMat);
   groundMesh.receiveShadow = true;
   groundMesh.name = "ground";
   group.add(groundMesh);
   if (!mapTex) addFlatOverlays(group, level, keep); // fallback (no renderer): areas + roads as flat meshes
+  else {
+    // AA pass: the painted ground has holes where water is; the water surface sits below the bank, with quay walls
+    groundMat.alphaTest = 0.5;
+    const quays = (level.profile?.buildingShare ?? 0) >= 0.15;
+    const water = buildWater(level.areas, ground, half, quays, 0x5f9fb8);
+    if (water) { disposables.push(water); for (const m of water.meshes) group.add(m); }
+  }
 
   // ---- outside: a frame around the level, plus earth "skirts" when the level has height (diorama edge) ----
   let edgeMin = 0;
@@ -123,6 +145,18 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
     group.add(skirt);
   }
   group.add(outside);
+  // AA pass: the city goes on past the barrier (low detail, into the fog); hides with "outside" during the dive
+  {
+    const reg = level.meta.region ?? regionOf(level.meta.lat, level.meta.lon);
+    const kind = level.profile?.kind;
+    const urban = kind === "dense" || kind === "mixed";
+    const pk = STYLE_PACKS.find((p) => reg && p.regions.includes(reg) && p.context === (urban ? "city" : "villa"));
+    const fac = pk ? pk.facades.map((c) => new Color(c).getHex()) : FACADES.residential;
+    const rf = pk ? (urban ? pk.roofsFlat : pk.roofsPitched).map((c) => new Color(c).getHex()) : [PALETTE.roofDark, PALETTE.terracotta];
+    const fill = buildEdgeFill(size, kind, fac, rf, 0);
+    disposables.push(fill);
+    outside.add(fill.group);
+  }
 
   // ---- bridges (raised decks) ----
   const bridges = buildBridges(level.roads, grid, ground);
@@ -204,7 +238,14 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
       carry = d - len;
     }
   }
+  const lampSpots: { x: number; y: number; z: number }[] = [...decor.lampSpots];
   if (lamps.length) {
+    const bulbGeo = keep(new BoxGeometry(0.36, 0.06, 0.22));
+    bulbGeo.translate(0.8, 4.34, 0);
+    const bulbs = new InstancedMesh(bulbGeo, keep(lampMaterial(0xfff1c8)), lamps.length);
+    const v = new Vector3();
+    lamps.forEach((x, k) => { bulbs.setMatrixAt(k, x); v.set(0.8, 0, 0).applyMatrix4(x); lampSpots.push({ x: v.x, y: v.y, z: v.z }); });
+    group.add(bulbs);
     const pole = new CylinderGeometry(0.07, 0.1, 4.6, 6);
     pole.translate(0, 2.3, 0);
     const arm = new BoxGeometry(0.9, 0.12, 0.12);
@@ -273,6 +314,13 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
     }
   }
 
+  // ---- ambience: light pools under lamps (dark moods), gulls ----
+  const pools = buildLightPools(lampSpots);
+  if (pools) { disposables.push(pools); group.add(pools.mesh); }
+  const gulls = buildGulls(size);
+  disposables.push(gulls);
+  group.add(gulls.mesh);
+
   // ---- mission markers (aliens are drawn by AlienView) ----
   const beacon = makeBeacon();
   const [ox, oz] = level.spawns.objective, [ex, ez] = level.spawns.extraction;
@@ -304,6 +352,9 @@ export function buildLevelView(level: Level, grid: Grid, renderer?: WebGLRendere
     },
     showBeacon(on) { beacon.group.visible = on; },
     update(t) {
+      waterUniforms.uTime.value = t;
+      moodUniforms.uTime.value = t;
+      gulls.update(t);
       barrier.update(t);
       beacon.update(t);
       extraction.update(t);
@@ -341,8 +392,11 @@ const WALL_COLORS: Record<Region | "default", number[]> = {
   dk: [0xa4523d, 0xd9b77a], nl: [0x8a4a36, 0x7a3f2e], de: [0xd8d2c6, 0xb9b4aa], default: [0xb9b4aa, 0xa9a49b, 0xc8beab],
 };
 
-function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: number }[] {
-  const out: { geo: BufferGeometry; color: number; y: number }[] = [];
+type Layer = { geo: BufferGeometry; color: number; y: number; pattern?: Pattern; water?: boolean };
+const AREA_PATTERN: Record<AreaKind, Pattern> = { grass: "grass", park: "grass", garden: "grass", forest: "forest", water: "none", parking: "asphalt", plaza: "cobble", driveway: "gravel" };
+
+function groundLayers(level: Level): Layer[] {
+  const out: Layer[] = [];
   const AREA_Y: Record<AreaKind, number> = { grass: 0.01, park: 0.02, forest: 0.03, garden: 0.035, plaza: 0.04, driveway: 0.045, parking: 0.05, water: 0.07 };
   const byKind = new Map<AreaKind, BufferGeometry[]>();
   const shore: number[] = [];
@@ -356,7 +410,7 @@ function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: nu
   }
   for (const [kind, geoms] of byKind) {
     const lawn = kind === "grass" || kind === "garden" || kind === "park";
-    out.push({ geo: mergeGeometries(geoms.map(strip))!, color: lawn ? lawnTint(COLORS.area[kind], level.enrichment?.green) : COLORS.area[kind], y: AREA_Y[kind] });
+    out.push({ geo: mergeGeometries(geoms.map(strip))!, color: lawn ? lawnTint(COLORS.area[kind], level.enrichment?.green) : COLORS.area[kind], y: AREA_Y[kind], pattern: AREA_PATTERN[kind], water: kind === "water" });
     geoms.forEach((g) => g.dispose());
   }
   if (shore.length) out.push({ geo: flatGeometry(shore), color: COLORS.shore, y: 0.065 });
@@ -374,11 +428,13 @@ function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: nu
     return n >= Math.max(1, r.line.length * 0.4);
   }
   const classes = { car: [] as number[], rail: [] as number[], track: [] as number[], foot: [] as number[] };
+  const cobbles: number[] = [];
   for (const r of level.roads) {
     if (r.bridge) continue; // drawn raised by buildBridges
     const c = roadClass(r);
     const calm = c === "car" && villaStreet(r);
-    ribbon(calm && region === "nl" ? klinker : classes[c], r.line, r.widthM, 0); // Dutch residential streets: red brick pavers
+    // Dutch residential streets: red brick pavers; pedestrian streets (old towns): cobbles
+    ribbon(calm && region === "nl" ? klinker : r.kind === "pedestrian" ? cobbles : classes[c], r.line, r.widthM, 0);
     if (calm && region === "nordic") ribbon(shoulder, r.line, r.widthM + 1.4, 0);
     else if (c === "car" && r.kind !== "motorway") {
       ribbon(sidewalk, r.line, r.widthM + (calm && region === "na" ? 6.2 : calm && region === "med" ? 2.6 : 4.2), 0);
@@ -387,14 +443,15 @@ function groundLayers(level: Level): { geo: BufferGeometry; color: number; y: nu
     }
     if (isCarRoad(r.kind) && r.widthM >= 6 && !calm) dashes(lanes, r.line, 0);
   }
-  const add = (verts: number[], color: number, y: number) => { if (verts.length) out.push({ geo: flatGeometry(verts), color, y }); };
-  add(sidewalk, COLORS.sidewalk, 0.08);
-  add(shoulder, PALETTE.gravel, 0.082);
-  add(verge, COLORS.area.garden, 0.083);
-  add(classes.track, COLORS.track, 0.085);
-  add(classes.foot, COLORS.footway, 0.09);
+  const add = (verts: number[], color: number, y: number, pattern: Pattern = "none") => { if (verts.length) out.push({ geo: flatGeometry(verts), color, y, pattern }); };
+  add(sidewalk, COLORS.sidewalk, 0.08, "paving");
+  add(shoulder, PALETTE.gravel, 0.082, "gravel");
+  add(verge, COLORS.area.garden, 0.083, "grass");
+  add(classes.track, COLORS.track, 0.085, "gravel");
+  add(classes.foot, COLORS.footway, 0.09, "paving");
+  add(cobbles, 0xcbbfa8, 0.092, "cobble");
   add(curb, COLORS.curb, 0.095);
-  add(classes.car, COLORS.road, 0.1);
+  add(classes.car, COLORS.road, 0.1, "asphalt");
   add(klinker, 0x9b6f5e, 0.1);
   add(classes.rail, COLORS.rail, 0.105);
   add(lanes, region === "na" ? 0xe8c14a : COLORS.lane, 0.11); // North America: yellow centre lines
@@ -412,8 +469,15 @@ function paintGround(renderer: WebGLRenderer, level: Level, keep: <T extends { d
   const scene = new Scene();
   scene.background = new Color(groundTint(COLORS.ground, level.enrichment?.green));
   const mats: Material[] = [];
+  // open ground under everything: worn yards with grass patches (more grass where the level is greener)
+  const green = level.enrichment?.green ?? 0.3;
+  const base = new PlaneGeometry(size, size);
+  base.rotateX(-Math.PI / 2);
+  const baseMat = patternMaterial(groundTint(COLORS.ground, level.enrichment?.green), "yard", lawnTint(0xb9cf8e, level.enrichment?.green), green);
+  mats.push(baseMat);
+  scene.add(new Mesh(base, baseMat));
   for (const l of groundLayers(level)) {
-    const mat = new MeshBasicMaterial({ color: l.color });
+    const mat = l.water ? holeMaterial() : patternMaterial(l.color, l.pattern ?? "none");
     mats.push(mat);
     const m = new Mesh(l.geo, mat);
     m.position.y = l.y;

@@ -10,6 +10,7 @@ import type { Region } from "../mapgen/region";
 import { isLandmark, pickPack, type StylePack } from "./styles";
 import { MIN_CONFIDENCE, type BuildingEnrichment } from "../mapgen/enrich";
 import { villaEras, type EraLook } from "./villaEra";
+import { NOISE_GLSL } from "./groundPaint";
 import { bandRoof, FootprintIndex, inwardNormals, wallStrip } from "./cityRoof";
 
 /** Shared facade uniforms: uNight 0 (day) … 1 (night) lights a share of the windows (step 5 moods). */
@@ -165,6 +166,9 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
       if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(softRoof(tmp), 0.85);
     }
 
+    // AA pass: shops in the ground floor of city blocks (big windows; awnings on the street side below)
+    const shop = city && !slab && !pitched && b.heightM > 8 && (b.kind === "commercial" || hash2(v, 31) < 0.45);
+
     // walls (+ flat roof cap)
     const g = new ExtrudeGeometry(toShape(pts, b.holes), { depth: eave - bottom, bevelEnabled: false, curveSegments: 1 });
     g.rotateX(-Math.PI / 2);
@@ -180,7 +184,7 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
         col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
         fac[k * 4] = side ? uv.getX(k) : 0;
         fac[k * 4 + 1] = pos.getY(k) - gAvg;
-        fac[k * 4 + 2] = eave - gAvg;
+        fac[k * 4 + 2] = shop ? -(eave - gAvg) : eave - gAvg; // negative eave = shop ground floor
         fac[k * 4 + 3] = side ? style : -1;
       }
     }
@@ -228,6 +232,22 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
       if (slab) {
         const pp = wallStrip(pts, outerN, free, 0.06, eave - 0.25, eave + 0.4, tmp.copy(wall).lerp(TRIM_C, 0.5));
         if (pp) extras.push(pp);
+      }
+      if (shop) {
+        // awnings over some shop bays on the street side
+        for (let e = 0; e < pts.length; e++) {
+          if (!free[e]) continue;
+          const a = pts[e]!, c2 = pts[(e + 1) % pts.length]!, len = Math.hypot(c2[0] - a[0], c2[1] - a[1]);
+          if (len < 6) continue;
+          const ux = (c2[0] - a[0]) / len, uz = (c2[1] - a[1]) / len, [nx, nz] = outerN[e]!;
+          const n = Math.floor(len / 7);
+          for (let k = 0; k < n; k++) {
+            if (hash2(e + k * 3.1, v) < 0.5) continue;
+            const mid = (k + 0.5) * (len / n), w = Math.min(4.2, len / n - 1);
+            const col = AWNINGS[Math.floor(hash2(v, e + k) * AWNINGS.length)]!;
+            extras.push(awning(a[0] + ux * mid, a[1] + uz * mid, ux, uz, -nx, -nz, w, gAvg + 2.75, tmp.setHex(col)));
+          }
+        }
       }
       const plinthCol = pack?.plinth ? tmp.setStyle(pack.plinth) : tmp.copy(wall).multiplyScalar(0.8);
       const p = wallStrip(pts, outerN, free, 0.12, bottom, gAvg + 0.85, plinthCol);
@@ -359,6 +379,33 @@ function slopeDormer(x: number, z: number, ux: number, uz: number, ox: number, o
   return [g, cap];
 }
 
+const AWNINGS = [0x2f5a4a, 0x7a2e2e, 0x2e3f5a, 0xc9a24a, 0xe9e3d6, 0x5a3e2e];
+
+/** A shop awning: a sloped canvas from the wall out 1.2 m with a short valance, centred at (x, z) on the wall. */
+function awning(x: number, z: number, ux: number, uz: number, ox: number, oz: number, w: number, y: number, c: Color): BufferGeometry {
+  const h = w / 2, out = 1.2, drop = 0.45, val = 0.28;
+  const P = (a: number, o: number, yy: number) => [x + ux * a + ox * o, yy, z + uz * a + oz * o];
+  const pos: number[] = [], nor: number[] = [], col: number[] = [];
+  const quad = (q: number[][], n: number[]) => {
+    const [a, b, cc, d] = q as [number[], number[], number[], number[]];
+    const e1 = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!], e2 = [cc[0]! - a[0]!, cc[1]! - a[1]!, cc[2]! - a[2]!];
+    const g = [e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!];
+    const t = g[0]! * n[0]! + g[1]! * n[1]! + g[2]! * n[2]! >= 0 ? [a, b, cc, a, cc, d] : [a, cc, b, a, d, cc];
+    for (const p of t) { pos.push(...p); nor.push(...n); col.push(c.r, c.g, c.b); }
+  };
+  const sl = Math.hypot(out, drop), ny = out / sl, no = drop / sl;
+  quad([P(-h, 0, y + drop), P(h, 0, y + drop), P(h, out, y), P(-h, out, y)], [ox * no, ny, oz * no]);
+  quad([P(-h, out, y), P(h, out, y), P(h, out, y - val), P(-h, out, y - val)], [ox, 0, oz]);
+  quad([P(-h, 0, y + drop), P(-h, out, y), P(-h, out, y - val), P(-h, 0, y - val)], [-ux, 0, -uz]);
+  quad([P(h, 0, y + drop), P(h, out, y), P(h, out, y - val), P(h, 0, y - val)], [ux, 0, uz]);
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new Float32BufferAttribute(nor, 3));
+  g.setAttribute("color", new Float32BufferAttribute(col, 3));
+  g.setAttribute("facade", new Float32BufferAttribute(new Float32Array((pos.length / 3) * 4).map((_, k) => (k % 4 === 3 ? -4 : 0)), 4));
+  return g;
+}
+
 /** A small dormer on a flat sheet-metal roof: a roof-coloured box with a light window face toward the street. */
 function dormer(x: number, y: number, z: number, rot: number, ox: number, oz: number, c: Color, win: Color): BufferGeometry {
   const g = new BoxGeometry(1.2, 0.9, 0.9).toNonIndexed();
@@ -392,6 +439,7 @@ varying vec3 vWPos;
 varying vec3 vWNor;
 uniform float uNight;
 float winLit = 0.0;
+${NOISE_GLSL}
 // one window pane: sky reflection gradient, curtains / dark rooms per window, recess shadow, glazing bars
 vec3 winShade(float wx, float wy, float seed, bool mull) {
   float r = fract(sin(seed * 91.7 + 7.13) * 43758.5453);
@@ -405,8 +453,12 @@ vec3 winShade(float wx, float wy, float seed, bool mull) {
 }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 if (vFacade.w > -0.5) {
-  float u = vFacade.x, h = vFacade.y, eave = vFacade.z;
+  float u = vFacade.x, h = vFacade.y, eave = abs(vFacade.z);
+  bool shop = vFacade.z < 0.0;
   int style = int(vFacade.w + 0.5);
+  // weathering: uneven plaster / panels and splash dirt near the ground (procedural, no textures)
+  diffuseColor.rgb *= 0.95 + 0.08 * fbm(vec2((vWPos.x + vWPos.z) * 0.22, vWPos.y * 0.1));
+  diffuseColor.rgb *= mix(0.9, 1.0, smoothstep(0.7, 3.2, h));
   if (h < 0.6) diffuseColor.rgb *= 0.8; // plinth
   else if (h < 0.75) diffuseColor.rgb *= 0.92;
   else if (style == 11) {
@@ -459,7 +511,19 @@ if (vFacade.w > -0.5) {
     if (style == 13) f = false;
     bool shutter = style == 10 && fy > 0.3 && fy < 0.8 && ((fx > 0.16 && fx < 0.29) || (fx > 0.71 && fx < 0.84));
     bool balcony = style == 9 && fl > 0.5 && (abs(fl - 2.0) < 0.5 || abs(fl - top) < 0.5) && fy > 0.12 && fy < 0.3 && fract(u / 0.18) < 0.5;
-    if (h < eave - 0.6) {
+    if (shop && h > 0.75 && h < 3.25) {
+      // shopfront: big display windows with a dark frame and a warm lit interior; a door every third bay
+      float sx = fract(u / 3.4), bay = floor(u / 3.4);
+      bool door = mod(bay, 3.0) < 0.5;
+      bool glass = door ? (sx > 0.36 && sx < 0.64 && h < 2.75) : (sx > 0.07 && sx < 0.93 && h > 1.0 && h < 2.75);
+      if (glass) {
+        float r = fract(sin(bay * 51.3 + eave * 7.7) * 4375.85);
+        diffuseColor.rgb = mix(vec3(0.17, 0.2, 0.25), vec3(0.93, 0.78, 0.52), 0.18 + 0.12 * r) * (h > 2.45 ? 0.7 : 1.0);
+        winLit = 1.0;
+      } else if (h > 2.85 && h < 3.2) diffuseColor.rgb = vec3(0.16, 0.18, 0.2); // fascia (sign band)
+      else diffuseColor.rgb *= 0.86;
+    }
+    else if (h < eave - 0.6) {
       if (balcony) diffuseColor.rgb = vec3(0.2, 0.21, 0.23);
       else if (slabBalc) diffuseColor.rgb = fy > 0.31 ? vec3(0.95, 0.94, 0.9) : (fy < 0.05 ? vec3(0.45, 0.46, 0.48) : vec3(0.82, 0.81, 0.78));
       else if (w) diffuseColor.rgb = winShade((fx - x0) / (x1 - x0), (fy - y0) / (y1 - y0), seed, mull);
@@ -490,6 +554,12 @@ else if (vFacade.w < -1.5 && vFacade.w > -2.5) {
   float seam = smoothstep(0.4, 0.47, d) * (1.0 - clamp(fw * 2.2, 0.0, 1.0));
   diffuseColor.rgb *= 1.0 - 0.2 * seam;
   diffuseColor.rgb *= 0.96 + 0.04 * clamp(vWPos.y * 0.02, 0.0, 1.0);
+}
+else if (vFacade.w < -3.5) {
+  // awning canvas: wide stripes on light awnings, a slightly darker valance
+  float q = (vWPos.x + vWPos.z) / 0.45;
+  if (dot(diffuseColor.rgb, vec3(0.333)) > 0.6) diffuseColor.rgb *= 0.86 + 0.14 * step(0.5, fract(q));
+  diffuseColor.rgb *= 0.92 + 0.08 * clamp(vWNor.y * 2.0, 0.0, 1.0);
 }
 else if (vFacade.w < -2.5) {
   // dormer front: one framed window

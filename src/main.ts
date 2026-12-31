@@ -5,6 +5,7 @@ import "./ui/style.css";
 import { Group, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
 import { Stage } from "./render/stage";
 import { buildLevelView, type LevelView } from "./render/levelScene";
+import { pickMood } from "./render/mood";
 import { SquadView } from "./render/squadView";
 import { AlienView } from "./render/alienView";
 import { VisionCones } from "./render/visionCones";
@@ -97,7 +98,11 @@ type DebugInfo = {
   /** Test hook: the share link for the current level. */
   shareLink?: () => string;
   /** Dev hook: static scene budget (meshes ≈ draw calls before culling, triangles incl. instances). */
+  /** Lighting mood of the current level (render only). */
+  mood?: string;
   sceneBudget?: () => { meshes: number; triangles: number; instances: number };
+  /** Dev hook: a walkable point on the bank next to water (for water screenshots), or null. */
+  waterSpot?: () => { x: number; z: number } | null;
 };
 declare global {
   interface Window { __zcz: DebugInfo }
@@ -251,6 +256,26 @@ debug.placeSoldier = (i, x, z) => {
   if (m.holdPos) m.holdPos = { x, z };
 };
 debug.shareLink = () => shareLink();
+debug.waterSpot = () => {
+  if (!level || !game) return null;
+  const grid = game.grid;
+  const half = level.meta.sizeM / 2 - 30;
+  for (const a of level.areas) {
+    if (a.kind !== "water") continue;
+    const r = a.polygon;
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i]!, q = r[(i + 1) % r.length]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (len < 12) continue;
+      const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2, nx = -(q[1] - p[1]) / len, nz = (q[0] - p[0]) / len;
+      if (Math.abs(mx) > half || Math.abs(mz) > half) continue;
+      for (const sgn of [1, -1]) {
+        const x = mx + nx * 5 * sgn, z = mz + nz * 5 * sgn, ix = grid.cellX(x), iz = grid.cellZ(z);
+        if (grid.inBounds(ix, iz) && grid.flags[grid.idx(ix, iz)] === 0 && grid.buildingId[grid.idx(ix, iz)] === -1) return { x, z };
+      }
+    }
+  }
+  return null;
+};
 debug.sceneBudget = () => {
   let meshes = 0, triangles = 0, instances = 0;
   stage.scene.traverseVisible((o) => {
@@ -574,6 +599,8 @@ function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief
   world.clear();
   level = gen.level;
   view = buildLevelView(level, gen.grid, stage.renderer);
+  stage.setMood(pickMood(current?.seed ?? 1, level.meta.lat, level.meta.lon, new URLSearchParams(location.search).get("mood")));
+  debug.mood = stage.mood.id;
   const ground = view.ground;
   if (pendingReplay) {
     replayPlayer = new ReplayPlayer(level, gen.grid, pendingReplay);

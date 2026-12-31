@@ -37,7 +37,9 @@
   "dormers": true,
   "street": [
     "wireLamps",
-    "bikeRacks"
+    "bikeRacks",
+    "benches",
+    "bins"
   ],
   "notes": "5–7 storey plastered blocks: ochre, saffron, soft pink, pale green, off-white render with white window frames; black/grey sheet-metal roofs with dormers, copper-green on landmarks; bike racks and street lamps on wires. AA pass: block roofs are sloped sheet-metal bands (black/grey, some red-painted) with dormers and flat tops, neighbours meet at fire walls; granite plinth and a white cornice; free-standing slabs (miljonprogram, new builds) get a plain post-war look.",
   "cityRoof": {

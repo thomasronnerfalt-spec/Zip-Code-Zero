@@ -30,7 +30,7 @@ for (const p of places) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on("pageerror", (e) => console.log("pageerror", p.name, e.message));
   await page.route(/interpreter/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(osm) }));
-  await page.goto(`http://localhost:5199/?lat=${p.lat}&lon=${p.lon}&size=400&seed=2&mission=beacon&fx=high&name=${encodeURIComponent(p.name)}`);
+  await page.goto(`http://localhost:5199/?lat=${p.lat}&lon=${p.lon}&size=400&seed=2&mission=beacon&fx=high${process.env.AA_MOOD ? `&mood=${process.env.AA_MOOD}` : ""}&name=${encodeURIComponent(p.name)}`);
   await page.waitForFunction(() => (window as any).__zcz?.state === "playing", null, { timeout: 120_000 });
   await page.waitForTimeout(4000);
   await page.screenshot({ path: join(out, `${file}-play.png`) });
@@ -41,6 +41,13 @@ for (const p of places) {
   await page.evaluate(() => { const z = (window as any).__zcz; z.tilt(160); z.setCameraDistance(95); });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: join(out, `${file}-wide.png`) });
+  // a view of the water and quays, where the level has any
+  const ws = await page.evaluate(() => (window as any).__zcz.waterSpot());
+  if (ws) {
+    await page.evaluate((p) => { const z = (window as any).__zcz; z.teleport(p.x, p.z); z.setCameraDistance(34); z.tilt(-90); }, ws);
+    await page.waitForTimeout(1800);
+    await page.screenshot({ path: join(out, `${file}-water.png`) });
+  }
   const b = await page.evaluate(() => (window as any).__zcz.sceneBudget());
   budget[p.name] = { ...b, fpsAtStart: Math.round(fps) };
   console.log(p.name, budget[p.name]);

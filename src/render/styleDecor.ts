@@ -11,15 +11,16 @@ import { BLOCK_MOVE, ROAD, WATER, type Grid } from "../mapgen/grid";
 import type { Level } from "../mapgen/types";
 import { hash2, orientedBox } from "./buildings";
 import { PALETTE } from "./palette";
+import { lampMaterial } from "./mood";
 import type { StylePack } from "./styles";
 
 type Ground = (x: number, z: number) => number;
 type Spot = { x: number; z: number; rotY: number };
 
-const MAX = { mailboxes: 300, flagpoles: 120, trampolines: 60, wires: 80, racks: 60, hydrants: 80, bollards: 80, planters: 80 };
-const KERB_ITEMS = ["bikeRacks", "hydrants", "bollards", "planters"] as const;
+const MAX = { mailboxes: 300, flagpoles: 120, trampolines: 60, wires: 80, racks: 60, hydrants: 80, bollards: 80, planters: 80, benches: 80, bins: 100 };
+const KERB_ITEMS = ["bikeRacks", "hydrants", "bollards", "planters", "benches", "bins"] as const;
 
-export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs: (StylePack | null)[]): { group: Group; dispose(): void } {
+export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs: (StylePack | null)[]): { group: Group; dispose(): void; lampSpots: { x: number; y: number; z: number }[] } {
   const group = new Group();
   group.name = "styleDecor";
   const disposables: { dispose(): void }[] = [];
@@ -41,7 +42,7 @@ export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs:
   };
 
   const mailboxes: Spot[] = [], flagpoles: Spot[] = [], trampolines: Spot[] = [], wires: (Spot & { span: number })[] = [], racks: Spot[] = [];
-  const hydrants: Spot[] = [], bollards: Spot[] = [], planters: Spot[] = [];
+  const hydrants: Spot[] = [], bollards: Spot[] = [], planters: Spot[] = [], benches: Spot[] = [], bins: Spot[] = [];
 
   // ---- villas ----
   level.buildings.forEach((b, i) => {
@@ -98,7 +99,7 @@ export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs:
           const mid = (L.d - R.d) / 2;
           wires.push({ x: px + nx * mid, z: pz + nz * mid, rotY: Math.atan2(nx, nz), span: L.d + R.d });
         }
-        if ((L || R) && hash2(px, pz) < 0.35) {
+        if ((L || R) && hash2(px, pz) < 0.5) {
           const sg = L && (!R || side > 0) ? 1 : -1;
           side = -side;
           const kinds = (sg > 0 ? L : R)!.p.street.filter((k) => (KERB_ITEMS as readonly string[]).includes(k));
@@ -111,6 +112,8 @@ export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs:
           else if (kind === "hydrants" && hydrants.length < MAX.hydrants && along(0)) hydrants.push({ x, z, rotY });
           else if (kind === "bollards" && bollards.length < MAX.bollards && along(0) && along(1.3) && along(-1.3)) bollards.push({ x, z, rotY });
           else if (kind === "planters" && planters.length < MAX.planters && along(0)) planters.push({ x, z, rotY });
+          else if (kind === "bins" && bins.length < MAX.bins && along(0)) bins.push({ x, z, rotY });
+          else if (kind === "benches" && benches.length < MAX.benches && along(0) && along(0.9) && along(-0.9)) benches.push({ x, z, rotY: rotY + (sg > 0 ? Math.PI / 2 : -Math.PI / 2) });
         }
       }
       acc -= len;
@@ -119,9 +122,9 @@ export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs:
 
   // ---- meshes ----
   const tmp = new Object3D();
-  const place = (geo: BufferGeometry, color: number, spots: Spot[], y: (s: Spot) => number = (s) => ground(s.x, s.z), scaleX?: (s: Spot, k: number) => number) => {
+  const place = (geo: BufferGeometry, color: number, spots: Spot[], y: (s: Spot) => number = (s) => ground(s.x, s.z), scaleX?: (s: Spot, k: number) => number, material?: MeshToonMaterial) => {
     if (!spots.length) { geo.dispose(); return; }
-    const mat = new MeshToonMaterial({ color });
+    const mat = material ?? new MeshToonMaterial({ color });
     const m = new InstancedMesh(geo, mat, spots.length);
     spots.forEach((s, k) => {
       tmp.position.set(s.x, y(s), s.z);
@@ -156,7 +159,7 @@ export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs:
     wires.forEach((w, k) => { tmp.position.set(w.x, wireY(w), w.z); tmp.rotation.set(0, w.rotY, 0); tmp.scale.set(1, 1, w.span); tmp.updateMatrix(); m.setMatrixAt(k, tmp.matrix); });
   }
   place(merge([at(new CylinderGeometry(0.02, 0.02, 0.5, 4), 0, -0.25, 0), at(new CylinderGeometry(0.12, 0.38, 0.28, 10), 0, -0.6, 0)]), PALETTE.slateDark, wires, wireY);
-  place(at(new CylinderGeometry(0.3, 0.3, 0.05, 10), 0, -0.76, 0), PALETTE.windowLit, wires, wireY);
+  place(at(new CylinderGeometry(0.3, 0.3, 0.05, 10), 0, -0.76, 0), PALETTE.windowLit, wires, wireY, undefined, lampMaterial(PALETTE.windowLit));
   // bike rack: five hoops + two bikes
   // (local z runs along the pavement; hoops and bikes stand across it)
   place(merge([-1.2, -0.6, 0, 0.6, 1.2].map((z) => at(new TorusGeometry(0.38, 0.035, 4, 10, Math.PI), 0, 0.02, z))), 0x8a9099, racks);
@@ -169,5 +172,11 @@ export function buildStyleDecor(level: Level, grid: Grid, ground: Ground, packs:
   // terracotta pot + shrub
   place(at(new CylinderGeometry(0.42, 0.32, 0.6, 10), 0, 0.3, 0), 0xc06a45, planters);
   place(at(new IcosahedronGeometry(0.55, 0), 0, 1.0, 0), 0x6f9a5a, planters);
-  return { group, dispose: () => disposables.forEach((d) => d.dispose()) };
+  // park bench (Stockholm green slats on dark iron legs), seat facing the street
+  place(merge([at(new BoxGeometry(1.7, 0.07, 0.46), 0, 0.46, 0), at(new BoxGeometry(1.7, 0.36, 0.06), 0, 0.72, -0.22)]), 0x4f6f52, benches);
+  place(merge([-0.7, 0.7].map((xx) => at(new BoxGeometry(0.07, 0.46, 0.44), xx, 0.23, 0))), 0x2f3338, benches);
+  // litter bin: green post bin with a lid
+  place(merge([at(new CylinderGeometry(0.26, 0.24, 0.72, 10), 0, 0.62, 0), at(new CylinderGeometry(0.05, 0.05, 0.3, 6), 0, 0.13, 0)]), 0x3f6a4e, bins);
+  place(at(new CylinderGeometry(0.29, 0.29, 0.06, 10), 0, 1.0, 0), 0x2f3338, bins);
+  return { group, dispose: () => disposables.forEach((d) => d.dispose()), lampSpots: wires.map((w) => ({ x: w.x, y: ground(w.x, w.z), z: w.z })) };
 }

@@ -368,3 +368,23 @@ Choices made while building the demo, and why. Newest at the bottom.
 - Tagged OSM colours (`roof:colour=red`, `building:colour=yellow`) are toned down to painted metal / plaster tones;
   chimneys and rooftop boxes now fade with their building instead of floating over the street.
 - Spec §6c says "no textures"; the pass keeps that: all new detail is geometry or procedural shading.
+
+## AA art pass, steps 3–5: ground, water, street life, moods (2026-12-31)
+
+- **Still no image textures** (spec §6c): ground patterns (asphalt, slabs, cobbles, lawn, yards) are computed from
+  world position while the ground texture is painted once per level, so they cost nothing per frame. The toon
+  shading stays on buildings because the characters use it too (§6d); a switch to PBR materials was rejected.
+- **Sunken water**: water areas are cut out of the painted ground (alpha test) and drawn 0.55 m below the lowest bank
+  point, with quay walls (granite where buildings cover ≥ 15 % of the level, else earth banks). Edges on the level
+  boundary get no wall. Water was never walkable, so gameplay is unchanged.
+- **Shops and awnings** go on city blocks (not slabs) – every commercial building and ~45 % of the rest; awnings
+  only on street/yard edges. Benches and bins join the Stockholm kerb items; boats only on quays with ≥ 4.6 m of
+  water. None of the new props is cover and none blocks movement or sight (same rule as the style-pack decor).
+- **Moods** are render only and stable per level (hash of seed and place) so a shared link looks the same; weights
+  40 % day, 30 % golden hour, 15 % overcast, 15 % dusk. Dusk keeps the alien glow readable (bloom stays alien-only;
+  lamps glow without bloom). `?mood=` overrides for screenshots and testing.
+- **Beyond the barrier**: a low-detail ring (city blocks, villas or woods by the level profile) from 30 to 190 m
+  outside the level, blended toward the fog colour; it hangs under the "outside" mesh so it hides during the dive.
+  On hilly levels it sits below the diorama skirt, which is intended.
+- The shooting e2e test now waits for the kill (up to 8 s) instead of a fixed 1.5 s: with the richer scene the
+  software-GL test browser runs at ~20 fps and fired only once in that time.
