@@ -349,3 +349,22 @@ Choices made while building the demo, and why. Newest at the bottom.
   DECISIONS for why.
 - **Dutch city buildings from 1965 on** (measured build year) get a post-war look (`modern` on a city pack, like
   `tall`): light render/concrete or buff brick, flat grey roofs, no canal gables or dormers.
+
+## AA art pass, steps 1–2: Stockholm blocks (2026-12-31)
+
+- Plan, reference description and fixed views in `docs/aa-art-plan.md`; `scripts/dev/aa-shots.ts` takes the same
+  six Stockholm views every time (before/after) and records a scene budget (`__zcz.sceneBudget()`).
+- **Stone-city block roofs**: city packs can set `cityRoof`; Stockholm blocks get a sloped standing-seam band
+  around the block (street and courtyard side) and a flat top. Edges against a neighbour (party walls, found by
+  probing just outside each edge) get no slope, so neighbouring roofs meet and taller neighbours show a fire wall.
+  Odd or thin footprints fall back to the old flat roof with dormers. Dormers sit on the slopes; chimneys on the top.
+- **Free-standing slabs** (no party wall, no courtyard, ≥ 8 m) in a pack with `slab` get a post-war look without
+  needing a build year (Tensta, Hammarby): new facade style `slab` (wide windows, concrete balcony rows), parapet.
+  This is a heuristic; a measured build year (realism pipeline) would be better where it exists.
+- **Trim geometry**: cornice, a string course over the ground floor and a plinth (`plinth` colour) as strips standing
+  out from the wall, only on street/yard edges. Kept out of the outline edges to keep the line count down.
+- **Windows** (all styles): sky-reflection gradient, per-window curtains or dark rooms, a recess shadow, white glazing
+  bars on older styles; a shared `uNight` uniform lights ~40 % of them for the evening mood (step 5).
+- Tagged OSM colours (`roof:colour=red`, `building:colour=yellow`) are toned down to painted metal / plaster tones;
+  chimneys and rooftop boxes now fade with their building instead of floating over the street.
+- Spec §6c says "no textures"; the pass keeps that: all new detail is geometry or procedural shading.

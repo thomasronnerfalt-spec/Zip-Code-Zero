@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute,
-  InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshToonMaterial, Quaternion, Shape, Vector2, Vector3,
+  InstancedBufferAttribute, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshToonMaterial, Quaternion, Shape, Vector2, Vector3,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Building, BuildingKind, Ring } from "../mapgen/types";
@@ -10,6 +10,10 @@ import type { Region } from "../mapgen/region";
 import { isLandmark, pickPack, type StylePack } from "./styles";
 import { MIN_CONFIDENCE, type BuildingEnrichment } from "../mapgen/enrich";
 import { villaEras, type EraLook } from "./villaEra";
+import { bandRoof, FootprintIndex, inwardNormals, wallStrip } from "./cityRoof";
+
+/** Shared facade uniforms: uNight 0 (day) … 1 (night) lights a share of the windows (step 5 moods). */
+export const facadeUniforms = { uNight: { value: 0 } };
 
 type Ground = (x: number, z: number) => number;
 
@@ -37,12 +41,14 @@ export interface BuildingsView {
  * (gabled/hipped, from roof:shape or for small rectangular houses), flat roofs with rooftop boxes, chimneys.
  * Windows and the plinth are painted in the shader from a per-vertex `facade` attribute (no extra geometry).
  */
-const FACADE_CODE: Record<import("./villaEra").FacadeKind, number> = { render: 5, wood: 6, brick: 7, siding: 8, stone: 9, shutters: 10, glass: 11, altbau: 12, timber: 13 };
+const FACADE_CODE: Record<import("./villaEra").FacadeKind, number> = { render: 5, wood: 6, brick: 7, siding: 8, stone: 9, shutters: 10, glass: 11, altbau: 12, timber: 13, slab: 14 };
 
 export function buildBuildings(buildings: Building[], fade: BuildingFade | null, ground: Ground, region?: Region, fronts?: Map<number, [number, number]>, enrich?: Record<string, BuildingEnrichment>): BuildingsView {
   const geoms: BufferGeometry[] = [], edges: BufferGeometry[] = [];
   const tops: number[] = [];
   const chimneys: Matrix4[] = [], boxes: Matrix4[] = [];
+  /** Building index per chimney / rooftop box (they fade with their building). */
+  const chimneyB: number[] = [], boxB: number[] = [];
   let dormerCount = 0;
   /** Which pack each building got (the street decor uses it). */
   const packs: (StylePack | null)[] = [];
@@ -50,9 +56,12 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
   const areaOf = buildings.map((b) => Math.abs(ringArea(b.polygon)));
   const packOf = buildings.map((b, i) => pickPack(region, b, areaOf[i]!));
   const eraOf = villaEras(buildings, packOf, areaOf, enrich ? buildings.map((b) => enrich[b.id]?.yearBuilt) : undefined);
+  const index = new FootprintIndex(buildings.map((b) => ({ outer: b.polygon, holes: b.holes ?? [] })));
+  const topCol = new Color();
 
   buildings.forEach((b, i) => {
     const pts = b.polygon;
+    const holes = b.holes ?? [];
     const gs = pts.map(([x, z]) => ground(x, z));
     const gMin = Math.min(...gs), gAvg = gs.reduce((s, v) => s + v, 0) / gs.length;
     const bottom = gMin - 0.4, top = gAvg + b.heightM;
@@ -70,12 +79,18 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     const year = enrich?.[b.id]?.yearBuilt;
     const tall = !look && pack?.tall && b.heightM >= pack.tall.minHeightM && b.kind !== "church" ? pack.tall
       : !look && pack?.modern && year !== undefined && year >= pack.modern.fromYear && !isLandmark(b) ? pack.modern : null;
-    if (look) wall.setStyle(look.facades[Math.floor(v * look.facades.length)]!);
+    // AA pass (city packs): which edges run against a neighbour, and free-standing slabs (no party wall, no courtyard)
+    const city = pack?.context === "city" && !look && !tall;
+    const outerN = city ? inwardNormals(pts, pts, holes) : null;
+    const party = outerN ? index.party(i, pts, outerN) : null;
+    const slab = city && pack?.slab && !isLandmark(b) && b.heightM >= 8 && !holes.length && !party!.some(Boolean) ? pack.slab : null;
+    if (slab) wall.setStyle(slab.facades[Math.floor(v * slab.facades.length)]!);
+    else if (look) wall.setStyle(look.facades[Math.floor(v * look.facades.length)]!);
     else if (tall) wall.setStyle(tall.facades[Math.floor(v * tall.facades.length)]!);
     else if (pack) wall.setStyle(pack.facades[Math.floor(v * pack.facades.length)]!);
     else { const facades = FACADES[b.kind]; wall.setHex(facades[Math.floor(v * facades.length)]!); }
     // explicit OSM colour wins in a style pack (kept slightly soft so it still sits in the toy palette)
-    if (b.style?.colour && tryColor(tmp, b.style.colour)) wall.lerp(tmp, pack ? 0.85 : 0.45);
+    if (b.style?.colour && tryColor(tmp, b.style.colour)) wall.lerp(softWall(tmp), pack ? 0.85 : 0.45);
     wall.offsetHSL((v - 0.5) * 0.02, 0, (hash2(v, i) - 0.5) * 0.05);
 
     // roof shape
@@ -115,7 +130,7 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     if (pack) {
       const pal = look ? look.roofs : tall ? tall.roofs : isLandmark(b) ? pack.roofsLandmark : pitched ? pack.roofsPitched : pack.roofsFlat;
       roof.setStyle(pal[Math.floor(hash2(v, 3) * pal.length)]!);
-      if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(tmp, 0.85);
+      if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(softRoof(tmp), 0.85);
       const hsl = { h: 0, s: 0, l: 0 };
       roof.getHSL(hsl);
       if (hsl.l < 0.2) roof.setHSL(hsl.h, hsl.s, 0.2); // tagged "black" stays a soft toy charcoal
@@ -128,6 +143,28 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     // realism pipeline: roof colour measured from aerial photos (already in toy-palette tones)
     if (en?.roofColor && (en.roofColorConfidence ?? 0) >= MIN_CONFIDENCE && tryColor(tmp, en.roofColor)) roof.copy(tmp);
 
+    // AA pass: Stockholm block roofs – a sloped sheet-metal band around the block (street and courtyard side), flat top
+    const cr = pack?.cityRoof;
+    let band: ReturnType<typeof bandRoof> = null;
+    if (city && cr && !slab && !real && !pitched && b.kind !== "church" && b.heightM >= cr.minHeightM && tag !== "flat") {
+      const depth = Math.min(cr.depthM, obb.W * 0.45);
+      const rise = Math.min(depth * cr.rise, Math.max(1.5, b.heightM * 0.28));
+      if (depth >= 2.2) {
+        const pal = isLandmark(b) ? pack!.roofsLandmark : cr.roofs;
+        roof.setStyle(pal[Math.floor(hash2(v, 3) * pal.length)]!);
+        if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(softRoof(tmp), 0.85);
+        if (en?.roofColor && (en.roofColorConfidence ?? 0) >= MIN_CONFIDENCE && tryColor(tmp, en.roofColor)) roof.copy(tmp);
+        topCol.copy(roof).multiplyScalar(0.94);
+        const eaveB = Math.max(gAvg + 2.6, top - rise);
+        band = bandRoof(pts, holes, [party!, ...holes.map((h) => h.map(() => false))], eaveB, depth, top - eaveB, roof, topCol);
+        if (band) eave = eaveB;
+      }
+    }
+    if (slab) {
+      roof.setStyle(slab.roofs[Math.floor(hash2(v, 3) * slab.roofs.length)]!);
+      if (b.style?.roofColour && tryColor(tmp, b.style.roofColour)) roof.lerp(softRoof(tmp), 0.85);
+    }
+
     // walls (+ flat roof cap)
     const g = new ExtrudeGeometry(toShape(pts, b.holes), { depth: eave - bottom, bevelEnabled: false, curveSegments: 1 });
     g.rotateX(-Math.PI / 2);
@@ -135,7 +172,7 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     const n = g.attributes.position!.count;
     const col = new Float32Array(n * 3), fac = new Float32Array(n * 4);
     const uv = g.attributes.uv!, pos = g.attributes.position!;
-    const style = look ? FACADE_CODE[look.facadeStyle] : tall ? FACADE_CODE[tall.facadeStyle] : b.heightM < 4.2 ? 4 : pack && (b.kind === "residential" || b.kind === "other" || b.kind === "commercial") ? FACADE_CODE[pack.facadeStyle] : STYLE[b.kind];
+    const style = slab ? FACADE_CODE[slab.facadeStyle] : look ? FACADE_CODE[look.facadeStyle] : tall ? FACADE_CODE[tall.facadeStyle] : b.heightM < 4.2 ? 4 : pack && (b.kind === "residential" || b.kind === "other" || b.kind === "commercial") ? FACADE_CODE[pack.facadeStyle] : STYLE[b.kind];
     for (const grp of g.groups) {
       const side = grp.materialIndex === 1;
       const c = side ? wall : roof;
@@ -152,6 +189,50 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     g.setAttribute("color", new BufferAttribute(col, 3));
     g.setAttribute("facade", new BufferAttribute(fac, 4));
     const parts: BufferGeometry[] = [g];
+    /** Trim, dormers: merged with the building but left out of the outline edges. */
+    const extras: BufferGeometry[] = [];
+
+    if (band) {
+      parts.push(band.geo);
+      // dormers on the street-side slopes, one per ~5.5 m, some bays skipped; chimneys on the flat top
+      const dc = roof.clone().offsetHSL(0, 0, 0.04);
+      for (const ed of band.dormerEdges) {
+        const len = Math.hypot(ed.b[0] - ed.a[0], ed.b[1] - ed.a[1]);
+        const ux = (ed.b[0] - ed.a[0]) / len, uz = (ed.b[1] - ed.a[1]) / len;
+        const count = Math.floor((len - 2.5) / 5.5);
+        for (let k = 0; k < count && dormerCount < 2500; k++) {
+          const d = 2.5 + k * 5.5 + (len - 2.5 - count * 5.5) / 2 + 1.5;
+          if (hash2(d + i, v) < 0.22) continue;
+          const inset = band.depth * 0.42;
+          const x = ed.a[0] + ux * d + ed.n[0] * inset, z = ed.a[1] + uz * d + ed.n[1] * inset;
+          extras.push(...slopeDormer(x, z, ux, uz, -ed.n[0], -ed.n[1], eave + band.slope * (inset - 0.7), eave + band.slope * inset + 1.15, dc, wall));
+          dormerCount++;
+        }
+        if (len >= 10 && hash2(v, len) < 0.7) {
+          const d = len * (0.25 + hash2(len, v) * 0.5), inset = band.depth + 0.9;
+          const x = ed.a[0] + ux * d + ed.n[0] * inset, z = ed.a[1] + uz * d + ed.n[1] * inset;
+          if (inside(pts, x, z)) chimneyB.push(i), chimneys.push(new Matrix4().compose(new Vector3(x, top + 0.45, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-uz, ux)), new Vector3(0.9, 1.3, 0.55)));
+        }
+      }
+    }
+    // cornice under the eave and a stone plinth, on the edges that face the street or a yard (not a neighbour)
+    if (city && party && outerN && b.heightM > 6) {
+      const free = party.map((p) => !p);
+      if (!slab && !pitched) {
+        const c = wallStrip(pts, outerN, free, 0.3, eave - 0.55, eave - 0.08, tmp.setStyle(pack!.trim).multiplyScalar(0.96));
+        if (c) extras.push(c);
+        // string course over the ground floor
+        const sc = wallStrip(pts, outerN, free, 0.1, gAvg + 3.55, gAvg + 3.75, tmp.copy(wall).multiplyScalar(1.05));
+        if (sc) extras.push(sc);
+      }
+      if (slab) {
+        const pp = wallStrip(pts, outerN, free, 0.06, eave - 0.25, eave + 0.4, tmp.copy(wall).lerp(TRIM_C, 0.5));
+        if (pp) extras.push(pp);
+      }
+      const plinthCol = pack?.plinth ? tmp.setStyle(pack.plinth) : tmp.copy(wall).multiplyScalar(0.8);
+      const p = wallStrip(pts, outerN, free, 0.12, bottom, gAvg + 0.85, plinthCol);
+      if (p) extras.push(p);
+    }
 
     if (pitched) {
       const r = gambrel ? gambrelRoof(obb, eave, roofH, roof, wall) : pitchedRoof(obb, eave, roofH, hipped, roof, wall);
@@ -171,9 +252,9 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
       if (hash2(v, 11) < 0.55) {
         const s = (hash2(v, 13) - 0.5) * obb.L;
         const cx = obb.cx + obb.ux * s + obb.vx * obb.W * 0.35, cz = obb.cz + obb.uz * s + obb.vz * obb.W * 0.35;
-        chimneys.push(new Matrix4().compose(new Vector3(cx, roofTop - roofH * 0.2, cz), new Quaternion(), new Vector3(0.7, roofH * 0.6 + 1.2, 0.7)));
+        chimneyB.push(i), chimneys.push(new Matrix4().compose(new Vector3(cx, roofTop - roofH * 0.2, cz), new Quaternion(), new Vector3(0.7, roofH * 0.6 + 1.2, 0.7)));
       }
-    } else if (pack?.dormers && !tall && b.heightM > 9 && !isLandmark(b)) {
+    } else if (!band && !slab && pack?.dormers && !tall && b.heightM > 9 && !isLandmark(b)) {
       // sheet-metal roof with dormers: small boxes standing on the roof just inside each long-ish edge
       const dc = roof.clone().offsetHSL(0, 0, 0.05);
       const front = new Color(0xf7f4ec);
@@ -204,15 +285,17 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
         const x = obb.cx + obb.ux * a + obb.vx * c, z = obb.cz + obb.uz * a + obb.vz * c;
         if (!inside(pts, x, z)) continue;
         const w = 1.4 + hash2(v, 60 + k) * 1.6;
-        boxes.push(new Matrix4().compose(new Vector3(x, eave + 0.55, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-obb.uz, obb.ux)), new Vector3(w, 1.1, w * 0.7)));
+        boxB.push(i), boxes.push(new Matrix4().compose(new Vector3(x, eave + 0.55, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-obb.uz, obb.ux)), new Vector3(w, 1.1, w * 0.7)));
       }
     }
 
-    const merged = parts.length > 1 ? mergeGeometries(parts)! : g;
-    if (parts.length > 1) parts.forEach((p) => p.dispose());
+    const outline = parts.length > 1 ? mergeGeometries(parts)! : g;
+    const e = new EdgesGeometry(outline, 35);
+    const all = [...parts, ...extras];
+    const merged = all.length > 1 ? mergeGeometries(all)! : g;
+    if (all.length > 1) { all.forEach((p) => p.dispose()); if (outline !== g) outline.dispose(); }
     merged.setAttribute("bIndex", new BufferAttribute(new Float32Array(merged.attributes.position!.count).fill(i), 1));
     geoms.push(merged);
-    const e = new EdgesGeometry(merged, 35);
     e.setAttribute("bIndex", new BufferAttribute(new Float32Array(e.attributes.position!.count).fill(i), 1));
     edges.push(e);
   });
@@ -234,19 +317,46 @@ export function buildBuildings(buildings: Building[], fade: BuildingFade | null,
     meshes.push(mesh, new LineSegments(e, lmat));
     disposables.push(merged, mat, e, lmat);
   }
-  const inst = (list: Matrix4[], color: number) => {
+  const inst = (list: Matrix4[], owners: number[], color: number) => {
     if (!list.length) return;
     const geo = new BoxGeometry(1, 1, 1), mat = new MeshToonMaterial({ color });
+    geo.setAttribute("bIndex", new InstancedBufferAttribute(new Float32Array(owners), 1));
+    fade?.apply(mat);
     const m = new InstancedMesh(geo, mat, list.length);
     list.forEach((x, k) => m.setMatrixAt(k, x));
     m.castShadow = m.receiveShadow = true;
     meshes.push(m);
     disposables.push(geo, mat);
   };
-  inst(chimneys, PALETTE.brick);
+  inst(chimneys, chimneyB, PALETTE.brick);
 
-  inst(boxes, 0xc9ccd1);
+  inst(boxes, boxB, 0xc9ccd1);
   return { meshes, tops, packs, dispose: () => disposables.forEach((d) => d.dispose()) };
+}
+
+/**
+ * A dormer on a sloped roof: a box from y0 (inside the slope) to y1, front face (wall colour, window painted by the
+ * shader as a plain facade) toward (ox, oz), with a small gabled cap whose gable faces the street.
+ */
+function slopeDormer(x: number, z: number, ux: number, uz: number, ox: number, oz: number, y0: number, y1: number, c: Color, wall: Color): BufferGeometry[] {
+  const g = new BoxGeometry(1.3, y1 - y0, 1.5).toNonIndexed();
+  g.rotateY(Math.atan2(-uz, ux));
+  g.translate(x, (y0 + y1) / 2, z);
+  const n = g.attributes.position!.count, nor = g.attributes.normal!, p = g.attributes.position!;
+  const col = new Float32Array(n * 3), fac = new Float32Array(n * 4);
+  for (let k = 0; k < n; k++) {
+    const front = nor.getX(k) * ox + nor.getZ(k) * oz > 0.7;
+    const cc = front ? wall : c;
+    col[k * 3] = cc.r; col[k * 3 + 1] = cc.g; col[k * 3 + 2] = cc.b;
+    // front face: one window (dormer code -3: u across the face, h from the box bottom)
+    const along = (p.getX(k) - x) * ux + (p.getZ(k) - z) * uz;
+    fac[k * 4] = front ? along + 0.65 : 0; fac[k * 4 + 1] = p.getY(k) - y0; fac[k * 4 + 2] = y1 - y0; fac[k * 4 + 3] = front ? -3 : -1;
+  }
+  g.setAttribute("color", new BufferAttribute(col, 3));
+  g.setAttribute("facade", new BufferAttribute(fac, 4));
+  g.deleteAttribute("uv");
+  const cap = pitchedRoof({ cx: x - ox * 0.05, cz: z - oz * 0.05, ux: ox, uz: oz, vx: ux, vz: uz, L: 0.8, W: 0.68 }, y1, 0.6, false, c, wall);
+  return [g, cap];
 }
 
 /** A small dormer on a flat sheet-metal roof: a roof-coloured box with a light window face toward the street. */
@@ -272,11 +382,27 @@ function patchFacade(mat: MeshToonMaterial, fade: BuildingFade | null) {
   const win = new Color(PALETTE.window);
   fade?.apply(mat, (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 facade;\nvarying vec4 vFacade;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFacade = facade;");
+      .replace("#include <common>", "#include <common>\nattribute vec4 facade;\nvarying vec4 vFacade;\nvarying vec3 vWPos;\nvarying vec3 vWNor;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFacade = facade;\nvWPos = position;\nvWNor = normal;");
+    shader.uniforms.uNight = facadeUniforms.uNight;
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec4 vFacade;\nconst vec3 WINDOW = vec3(${win.r.toFixed(3)}, ${win.g.toFixed(3)}, ${win.b.toFixed(3)});
-const vec3 TRIM = vec3(0.97, 0.96, 0.93);`)
+const vec3 TRIM = vec3(0.97, 0.96, 0.93);
+varying vec3 vWPos;
+varying vec3 vWNor;
+uniform float uNight;
+float winLit = 0.0;
+// one window pane: sky reflection gradient, curtains / dark rooms per window, recess shadow, glazing bars
+vec3 winShade(float wx, float wy, float seed, bool mull) {
+  float r = fract(sin(seed * 91.7 + 7.13) * 43758.5453);
+  vec3 c = mix(WINDOW * 0.76, WINDOW * 1.18 + vec3(0.07, 0.09, 0.12), smoothstep(0.0, 1.0, wy * 0.75 + wx * 0.25));
+  if (r < 0.2) c = mix(c, vec3(0.93, 0.88, 0.79), wy < 0.82 ? 0.45 : 0.0);
+  else if (r > 0.86) c *= 0.8;
+  if (wy > 0.86 || wx < 0.07) c *= 0.68;
+  if (mull && (abs(wx - 0.5) < 0.04 || abs(wy - 0.64) < 0.035)) c = TRIM * 0.94;
+  winLit = step(0.56, r) * step(wy, 0.86);
+  return c;
+}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 if (vFacade.w > -0.5) {
   float u = vFacade.x, h = vFacade.y, eave = vFacade.z;
@@ -304,7 +430,7 @@ if (vFacade.w > -0.5) {
       bool beam = bay < 0.09 || by < 0.06 || abs(by - 0.92) < 0.04 || (mod(floor(u / 0.9333), 3.0) > 1.5 && abs(bay - by) < 0.06);
       if (beam) diffuseColor.rgb = vec3(0.36, 0.25, 0.18);
     }
-    float colW = plain ? 2.8 : 3.4;
+    float colW = style == 14 ? 3.6 : plain ? 2.8 : 3.4;
     float fx = fract(u / colW);
     if (style == 6) diffuseColor.rgb *= 0.95 + 0.05 * step(0.14, fract(u / 0.32));
     if (style == 8) diffuseColor.rgb *= 0.93 + 0.07 * step(0.18, fract(h / 0.24));
@@ -317,16 +443,26 @@ if (vFacade.w > -0.5) {
       if (fl < 0.5 && fract(h / 0.5) < 0.1) diffuseColor.rgb *= 0.88; // rusticated ground floor
       if (fy < 0.05) diffuseColor.rgb *= 1.06; // string course
     }
-    bool w = plain ? (fx > 0.33 && fx < 0.67 && fy > 0.3 && fy < 0.8) : (fx > 0.37 && fx < 0.63 && fy > 0.36 && fy < 0.76);
-    bool f = plain ? (fx > 0.29 && fx < 0.71 && fy > 0.25 && fy < 0.85) : (fx > 0.33 && fx < 0.67 && fy > 0.31 && fy < 0.81);
+    float x0 = plain ? 0.33 : 0.37, y0 = plain ? 0.3 : 0.36, y1 = plain ? 0.8 : 0.76;
+    if (style == 13) { x0 = 0.38; y0 = 0.36; y1 = 0.72; }
+    if (style == 9) { x0 = 0.34; y0 = 0.16; y1 = 0.84; }
+    if (style == 14) { x0 = 0.1; y0 = 0.4; y1 = 0.8; }
+    float x1 = 1.0 - x0;
+    bool w = fx > x0 && fx < x1 && fy > y0 && fy < y1;
+    bool f = fx > x0 - 0.04 && fx < x1 + 0.04 && fy > y0 - 0.05 && fy < y1 + 0.05;
+    if (style == 14) f = false;
+    // slab (post-war blocks): balcony fronts on every other bay above the ground floor
+    bool slabBalc = style == 14 && fl > 0.5 && mod(floor(u / colW) + floor(eave), 2.0) < 0.5 && fy < 0.36 && fx > 0.04 && fx < 0.96;
+    bool mull = style != 8 && style != 14;
+    float seed = floor(u / colW) + fl * 17.31 + eave * 3.1;
     if (style == 12 && fx > 0.31 && fx < 0.69 && fy > 0.8 && fy < 0.88 && h < eave - 0.6) diffuseColor.rgb = TRIM; // window head
-    if (style == 13) { w = fx > 0.38 && fx < 0.62 && fy > 0.36 && fy < 0.72; f = false; }
-    if (style == 9) { w = fx > 0.34 && fx < 0.66 && fy > 0.16 && fy < 0.84; f = fx > 0.3 && fx < 0.7 && fy > 0.12 && fy < 0.88; }
+    if (style == 13) f = false;
     bool shutter = style == 10 && fy > 0.3 && fy < 0.8 && ((fx > 0.16 && fx < 0.29) || (fx > 0.71 && fx < 0.84));
     bool balcony = style == 9 && fl > 0.5 && (abs(fl - 2.0) < 0.5 || abs(fl - top) < 0.5) && fy > 0.12 && fy < 0.3 && fract(u / 0.18) < 0.5;
     if (h < eave - 0.6) {
       if (balcony) diffuseColor.rgb = vec3(0.2, 0.21, 0.23);
-      else if (w) diffuseColor.rgb = mix(WINDOW, diffuseColor.rgb, 0.12);
+      else if (slabBalc) diffuseColor.rgb = fy > 0.31 ? vec3(0.95, 0.94, 0.9) : (fy < 0.05 ? vec3(0.45, 0.46, 0.48) : vec3(0.82, 0.81, 0.78));
+      else if (w) diffuseColor.rgb = winShade((fx - x0) / (x1 - x0), (fy - y0) / (y1 - y0), seed, mull);
       else if (shutter) diffuseColor.rgb = vec3(0.33, 0.5, 0.42) * (0.9 + 0.1 * step(0.3, fract(h / 0.12)));
       else if (f) diffuseColor.rgb = TRIM;
     }
@@ -337,15 +473,34 @@ if (vFacade.w > -0.5) {
     float fy = fract((h - 0.2) / 3.2), fl = floor((h - 0.2) / 3.2);
     float colW = style == 1 ? 3.0 : style == 3 ? 4.0 : 2.6;
     float fx = fract(u / colW);
-    bool w = false;
-    if (style == 0) w = fx > 0.3 && fx < 0.7 && fy > 0.34 && fy < 0.8;
-    else if (style == 1) w = fl < 0.5 ? (fx > 0.07 && fx < 0.93 && fy > 0.18 && fy < 0.86) : (fx > 0.14 && fx < 0.86 && fy > 0.3 && fy < 0.82);
-    else if (style == 2) w = fl > 0.5 && fy > 0.55 && fy < 0.78 && fx > 0.08 && fx < 0.92;
-    else w = fx > 0.42 && fx < 0.58 && h > 2.4 && h < eave - 2.0;
-    if (w && h < eave - 0.7) diffuseColor.rgb = mix(WINDOW, diffuseColor.rgb, 0.15);
+    vec4 b = style == 0 ? vec4(0.3, 0.7, 0.34, 0.8) : style == 1 ? (fl < 0.5 ? vec4(0.07, 0.93, 0.18, 0.86) : vec4(0.14, 0.86, 0.3, 0.82)) : style == 2 ? vec4(0.08, 0.92, 0.55, 0.78) : vec4(0.42, 0.58, 0.0, 1.0);
+    bool w = fx > b.x && fx < b.y && fy > b.z && fy < b.w;
+    if (style == 2) w = w && fl > 0.5;
+    float wy = (fy - b.z) / (b.w - b.z);
+    if (style == 3) { w = fx > b.x && fx < b.y && h > 2.4 && h < eave - 2.0; wy = (h - 2.4) / max(eave - 4.4, 0.5); }
+    if (w && h < eave - 0.7) diffuseColor.rgb = winShade((fx - b.x) / (b.y - b.x), wy, floor(u / colW) + fl * 17.31 + eave * 3.1, style == 0);
     else if (style == 0 && fx > 0.27 && fx < 0.73 && fy > 0.3 && fy < 0.34 && h < eave - 0.7) diffuseColor.rgb *= 0.86; // sill
   }
-}`);
+}
+else if (vFacade.w < -1.5 && vFacade.w > -2.5) {
+  // standing-seam sheet metal: seams run down the slope (along x on flat tops), faded out where they would alias
+  vec3 nn = normalize(vWNor);
+  float q = (nn.y < 0.96 ? dot(vWPos.xz, normalize(vec2(-nn.z, nn.x))) : vWPos.x) / 0.62;
+  float fw = fwidth(q), d = abs(fract(q) - 0.5);
+  float seam = smoothstep(0.4, 0.47, d) * (1.0 - clamp(fw * 2.2, 0.0, 1.0));
+  diffuseColor.rgb *= 1.0 - 0.2 * seam;
+  diffuseColor.rgb *= 0.96 + 0.04 * clamp(vWPos.y * 0.02, 0.0, 1.0);
+}
+else if (vFacade.w < -2.5) {
+  // dormer front: one framed window
+  float u = vFacade.x, h = vFacade.y, H = vFacade.z;
+  bool w = u > 0.36 && u < 0.94 && h > H - 1.02 && h < H - 0.22;
+  bool f = u > 0.28 && u < 1.02 && h > H - 1.1 && h < H - 0.14;
+  if (w) diffuseColor.rgb = winShade((u - 0.36) / 0.58, (h - H + 1.02) / 0.8, H * 13.7 + vWPos.x, true);
+  else if (f) diffuseColor.rgb = TRIM;
+}`)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+totalEmissiveRadiance += vec3(1.0, 0.76, 0.42) * winLit * uNight * 1.15;`);
   });
 }
 
@@ -481,6 +636,20 @@ function inside(r: Ring, x: number, z: number) {
     if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c;
   }
   return c;
+}
+
+const TRIM_C = new Color(0xf1efe8);
+/** Tagged facade colours ("yellow") toned down to plaster tones. */
+function softWall(c: Color) {
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  return c.setHSL(hsl.h, Math.min(hsl.s, 0.55), Math.min(0.86, Math.max(0.42, hsl.l)));
+}
+/** Tagged roof colours ("red", "#ff0000") toned down to painted sheet metal / tile so they sit in the palette. */
+function softRoof(c: Color) {
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  return c.setHSL(hsl.h, Math.min(hsl.s, 0.42), Math.min(0.5, Math.max(0.22, hsl.l * 0.75)));
 }
 
 /** OSM colour values: #hex, hex without #, or CSS colour names. False (colour untouched) for anything else. */

@@ -116,11 +116,10 @@ test("M4 squad: switch, crouch, follow/hold, shoot an alien", async ({ page }) =
   const before = await page.evaluate(() => window.__zcz.aliens!().alive);
   await page.waitForTimeout(300);
   await page.evaluate((t) => window.__zcz.fireAt!(t), target);
-  await page.waitForTimeout(1500);
+  // keep firing until the drone drops (software GL in CI can run at ~20 fps, so no fixed wall-clock wait)
+  await expect.poll(() => page.evaluate(() => window.__zcz.aliens!().alive), { timeout: 8000 }).toBeLessThan(before);
   await page.screenshot({ path: "test-results/screenshots/m4-firefight.png" });
   await page.evaluate(() => window.__zcz.fireAt!(null));
-  const after = await page.evaluate(() => window.__zcz.aliens!().alive);
-  expect(after).toBeLessThan(before);
   s = (await page.evaluate(() => window.__zcz.squad!()))!;
   expect(s.members[0]!.mag).toBeLessThan(5);
 

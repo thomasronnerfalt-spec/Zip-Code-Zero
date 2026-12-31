@@ -42,6 +42,12 @@ export interface StylePack {
   tall?: { minHeightM: number; facades: string[]; facadeStyle: import("../villaEra").FacadeKind; roofs: string[] };
   /** City packs: buildings with a measured build year (realism enrichment) from this year on get a post-war look
    *  instead of the historic one (no canal gables, no dormers). */
+  /** City packs (AA pass): sloped sheet-metal band roofs on blocks (Stockholm stone city), see render/cityRoof.ts. */
+  cityRoof?: { depthM: number; rise: number; minHeightM: number; roofs: string[] };
+  /** City packs: plinth (socle) colour for the strip along the street. */
+  plinth?: string;
+  /** City packs: free-standing slabs (no party walls, no courtyard) get a post-war look even without a build year. */
+  slab?: { facades: string[]; facadeStyle: import("../villaEra").FacadeKind; roofs: string[] };
   modern?: { fromYear: number; facades: string[]; facadeStyle: import("../villaEra").FacadeKind; roofs: string[] };
 }
 

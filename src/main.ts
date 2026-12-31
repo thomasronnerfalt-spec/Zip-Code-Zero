@@ -96,6 +96,8 @@ type DebugInfo = {
   globeView?: () => { lat: number; lon: number; altM: number };
   /** Test hook: the share link for the current level. */
   shareLink?: () => string;
+  /** Dev hook: static scene budget (meshes ≈ draw calls before culling, triangles incl. instances). */
+  sceneBudget?: () => { meshes: number; triangles: number; instances: number };
 };
 declare global {
   interface Window { __zcz: DebugInfo }
@@ -249,6 +251,17 @@ debug.placeSoldier = (i, x, z) => {
   if (m.holdPos) m.holdPos = { x, z };
 };
 debug.shareLink = () => shareLink();
+debug.sceneBudget = () => {
+  let meshes = 0, triangles = 0, instances = 0;
+  stage.scene.traverseVisible((o) => {
+    const m = o as import("three").Mesh;
+    if (!m.isMesh || !m.geometry) return;
+    const n = (m as unknown as import("three").InstancedMesh).isInstancedMesh ? (m as unknown as import("three").InstancedMesh).count : 1;
+    const g = m.geometry; const tri = (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3;
+    meshes++; instances += n; triangles += tri * n;
+  });
+  return { meshes, triangles: Math.round(triangles), instances };
+};
 debug.bridges = () => (level?.roads ?? []).filter((r) => r.bridge).map((r) => ({ line: r.line, deckM: r.bridge!.deckM, kind: r.kind }));
 // height above the ground under the soldier (deck height when on a bridge)
 debug.soldierY = (i) => { const m = game?.squad.members[i]; return m && squadView && view ? squadView.stand.last(m) - view.ground(m.pos.x, m.pos.z) : 0; };
