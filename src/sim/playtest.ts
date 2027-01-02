@@ -1,5 +1,6 @@
 // One bot run + its metrics (§6e "Metrics per run"). Used by the Node runner (scripts/playtest.ts) and the tests.
 import type { MissionType } from "../game/missions";
+import type { Difficulty } from "../game/difficulty";
 import { alienDef } from "../game/aliens";
 import type { GameEvent } from "../game/session";
 import type { Grid } from "../mapgen/grid";
@@ -48,10 +49,11 @@ export interface RunSpec {
   /** Session seed (defaults to the level seed). */
   seed?: number;
   maxMinutes?: number;
+  difficulty?: Difficulty;
 }
 
 export function runBot(spec: RunSpec): { metrics: RunMetrics; sim: Sim } {
-  const sim = new Sim(spec.level, spec.grid, { mission: spec.mission, seed: spec.seed ?? spec.level.meta.seed });
+  const sim = new Sim(spec.level, spec.grid, { mission: spec.mission, seed: spec.seed ?? spec.level.meta.seed, difficulty: spec.difficulty ?? "normal" });
   const bot = new Bot(spec.profile, sim, sim.game.seed);
   const g = sim.game, M = g.mission;
   const maxTicks = Math.round((spec.maxMinutes ?? 15) * 60 * SIM_HZ);

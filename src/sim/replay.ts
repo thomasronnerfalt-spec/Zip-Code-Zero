@@ -1,6 +1,7 @@
 // Replays: level reference + seeds + mission + command log. Played back by re-simulating, so a replay of a 10-minute
 // mission is a few kilobytes and can be watched at any speed in the browser (?replay=… or drop the file on the page).
 import type { MissionType } from "../game/missions";
+import type { Difficulty } from "../game/difficulty";
 import type { Grid } from "../mapgen/grid";
 import type { Level } from "../mapgen/types";
 import { Sim, stateHash, type Command, type LoggedCommand } from "./sim";
@@ -15,6 +16,8 @@ export interface Replay {
   mission: MissionType;
   /** Session seed (see SimOptions.seed). */
   seed: number;
+  /** Difficulty (missing in replays from before it existed = normal). */
+  difficulty?: Difficulty;
   /** Bot profile that played it, if any. */
   profile?: string;
   commands: LoggedCommand[];
@@ -26,7 +29,7 @@ export interface Replay {
 
 export function makeReplay(sim: Sim, level: LevelRef, extra: Partial<Replay> = {}): Replay {
   return {
-    version: 1, level, mission: sim.game.mission.type, seed: sim.game.seed, commands: sim.log.slice(), ticks: sim.tick, hash: stateHash(sim.game), ...extra,
+    version: 1, level, mission: sim.game.mission.type, seed: sim.game.seed, ...(sim.game.difficulty !== "normal" ? { difficulty: sim.game.difficulty } : {}), commands: sim.log.slice(), ticks: sim.tick, hash: stateHash(sim.game), ...extra,
   };
 }
 
@@ -35,7 +38,7 @@ export class ReplayPlayer {
   readonly sim: Sim;
   private next = 0;
   constructor(level: Level, grid: Grid, readonly replay: Replay) {
-    this.sim = new Sim(level, grid, { mission: replay.mission, seed: replay.seed, record: false });
+    this.sim = new Sim(level, grid, { mission: replay.mission, seed: replay.seed, record: false, difficulty: replay.difficulty ?? "normal" });
   }
   get done() { return this.sim.over || this.sim.tick >= this.replay.ticks; }
   /** Apply the commands due now, then step once. */

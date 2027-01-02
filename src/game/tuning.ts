@@ -58,14 +58,14 @@ export const tuning = {
       hp: 180, radius: 0.7, // ×3 on 2026-12-05 (was 60): with only the leader shooting, a drone is a real fight
       patrolSpeed: 1.6, investigateSpeed: 2.2, chaseSpeed: 3.6,
       visionRange: 18, visionHalfAngleDeg: 50,
-      attackRange: 20, keepDistance: 9, damage: 28, attackInterval: 1.1, // damage was 8
+      attackRange: 20, keepDistance: 9, damage: 36, attackInterval: 1.1, // damage 8 → 28 → 36 (2027-01-02: run-and-gun won too often)
       callRadius: 30, // alert shriek: alerts other aliens this close
     },
     brute: {
       hp: 480, radius: 0.95, // was 180
       patrolSpeed: 1.2, investigateSpeed: 1.8, chaseSpeed: 3.0,
       visionRange: 14, visionHalfAngleDeg: 40,
-      attackRange: 2.0, keepDistance: 0, damage: 55, attackInterval: 1.4, // damage was 26
+      attackRange: 2.0, keepDistance: 0, damage: 70, attackInterval: 1.4, // damage 26 → 55 → 70
       callRadius: 15, // roar
     },
     patrolPoints: 4, // waypoints per drone route
@@ -146,6 +146,13 @@ export const tuning = {
     medianMinutes: [5, 10], // game time per mission
     stealthAlertsVsAggressive: 0.6, // Stealth runs should trigger at most this fraction of Aggressive's alerts
     maxMissionMinutes: 15, // a bot run that takes longer counts as a timeout (fail)
+  },
+  // Player-picked difficulty (src/game/difficulty.ts): multipliers on alien hp, alien damage and how fast aliens spot
+  // the squad. Normal is what the bot targets above are tuned for.
+  difficulty: {
+    easy: { alienHp: 0.75, alienDamage: 0.6, detect: 0.75 },
+    normal: { alienHp: 1, alienDamage: 1, detect: 1 },
+    hard: { alienHp: 1.2, alienDamage: 1.3, detect: 1.25 },
   },
   pause: {
     orderMaxQueue: 6, // waypoints per soldier (Shift+right-click adds one)

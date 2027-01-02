@@ -388,3 +388,21 @@ Choices made while building the demo, and why. Newest at the bottom.
   On hilly levels it sits below the diorama skirt, which is intended.
 - The shooting e2e test now waits for the kill (up to 8 s) instead of a fixed 1.5 s: with the richer scene the
   software-GL test browser runs at ~20 fps and fired only once in that time.
+
+## Difficulty picker + firefight tuning (2027-01-02, user request "svårighet först")
+
+- **Measured first** (fixtures × 4 seeds × 5 missions × 4 bots = 560 runs): novice 24 %, aggressive 74 %, stealth
+  54 %, tactical 90 %. So the game was not "too easy" overall; the problem was that running in shooting beat sneaking.
+- **What did not help** (fixtures × 3 seeds, see `playtest-report/diff`): louder shots (shotAlertFraction up to 1.0),
+  slower detection (×0.75), better crouching, quieter objectives, easier takedowns, narrower brute vision. The stealth
+  bot stays at 51–58 % whatever we change: it plays Ghost alone with a pistol, so being seen once ends the run. That
+  number says more about the bot than the game; it is not tuned further.
+- **Change**: alien damage drone 28 → 36, brute 55 → 70. Aggressive 74 → 70 %, tactical 90 → 81 %, novice and stealth
+  unchanged (fixtures + 8 random Stockholm places × 2 seeds, 600 runs). More damage than that did not lower aggressive
+  further, only hurt the others.
+- **Difficulty picker** (start screen, `?diff=easy|hard`, remembered in localStorage, carried in share links and
+  replays): multiplies alien hp, alien damage and detection speed – Easy 0.75 / 0.6 / 0.75, Hard 1.2 / 1.3 / 1.25
+  (`tuning.difficulty`). The map, squad and missions stay the same. Measured win rates novice / aggressive / stealth /
+  tactical: Easy 53 / 89 / 83 / 95 %, Normal 25 / 70 / 56 / 81 %, Hard 16 / 61 / 45 / 74 %.
+- Still open: missions last ~2.5 min (target 5–10) – that is about objective distance and mission content, not alien
+  strength.

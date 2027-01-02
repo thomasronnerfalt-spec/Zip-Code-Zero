@@ -1,3 +1,4 @@
+import { DIFFICULTIES, DIFFICULTY_LABEL } from "../game/difficulty";
 import { MISSIONS, MISSION_TYPES } from "../game/missions";
 import type { Place } from "../mapgen/net/nominatim";
 
@@ -11,6 +12,9 @@ export interface StartScreenHandlers {
   /** Mission picked in the panel: "auto" (fits the place) or a mission type. */
   mission: string;
   setMission(v: string): void;
+  /** Difficulty picked in the panel (easy / normal / hard). */
+  difficulty: string;
+  setDifficulty(v: string): void;
   /** M11: an ongoing campaign (home name + stats) – shows a button that opens the campaign map. */
   campaign?: { label: string; open(): void };
 }
@@ -60,6 +64,11 @@ export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): Star
             ${MISSION_TYPES.map((m) => `<option value="${m}">${esc(MISSIONS[m].name)}</option>`).join("")}
           </select>
         </label>
+        <label class="size">Difficulty
+          <select name="difficulty" aria-label="Difficulty">
+            ${DIFFICULTIES.map((d) => `<option value="${d}">${DIFFICULTY_LABEL[d]}</option>`).join("")}
+          </select>
+        </label>
       </div>
       ${h.campaign ? `<button type="button" class="campaign-btn" data-campaign>${esc(h.campaign.label)}</button>` : ""}
       <p class="label">Or drop in at a glowing pin – or click anywhere on the globe:</p>
@@ -87,6 +96,9 @@ export function showStartScreen(root: HTMLElement, h: StartScreenHandlers): Star
   const missionSel = el.querySelector<HTMLSelectElement>("select[name=mission]")!;
   missionSel.value = h.mission;
   missionSel.addEventListener("change", () => h.setMission(missionSel.value));
+  const diffSel = el.querySelector<HTMLSelectElement>("select[name=difficulty]")!;
+  diffSel.value = h.difficulty;
+  diffSel.addEventListener("change", () => h.setDifficulty(diffSel.value));
   let busy = false;
 
   form.addEventListener("submit", async (e) => {

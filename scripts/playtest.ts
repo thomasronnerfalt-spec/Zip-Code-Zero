@@ -6,6 +6,7 @@
 //
 // Options: --runs N (level seeds 1..N per place)  --profiles stealth,novice|all  --missions beacon,rescue|all
 //          --threads N (default: cores − 1)  --out playtest-report  --max-minutes 15  --set path=value (repeatable)
+//          --difficulty easy|normal|hard (default normal)
 //          --cache .cache  --replays 24 (replays worth watching to save)  --rel (sweep values multiply the base value)
 // Writes <out>/results.csv, summary.json, index.html, replays/*.json (and sweep-<param>.json/.html for sweeps).
 // Every run is deterministic (level seed + mission + profile), so any run can be replayed exactly.
@@ -13,6 +14,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
+import { DIFFICULTIES, isDifficulty, type Difficulty } from "../src/game/difficulty";
 import { MISSION_TYPES, type MissionType } from "../src/game/missions";
 import { tuning } from "../src/game/tuning";
 import { generateLevel } from "../src/mapgen/generate";
@@ -24,7 +26,7 @@ import { makeReplay, type LevelRef } from "../src/sim/replay";
 import { fixturePlaces, loadOsm, randomPlaces, type PlaceRef } from "./lib/places";
 import { renderReport, renderSweep, type Row, type SweepResult } from "./lib/report";
 
-interface Job { place: PlaceRef; seed: number; missions: MissionType[]; profiles: BotProfile[]; maxMinutes: number }
+interface Job { place: PlaceRef; seed: number; missions: MissionType[]; profiles: BotProfile[]; maxMinutes: number; difficulty: Difficulty }
 
 /** Set tuning values by dotted path (sweeps / --set). Never written back to tuning.ts. */
 function applyOverrides(o: Record<string, number>) {
@@ -61,7 +63,7 @@ if (!isMainThread) {
       for (const mission of job.missions) for (const profile of job.profiles) {
         // a fresh level per run (the session mutates nothing in it, but the grid is cheap to trust this way)
         const { level, grid } = mission === job.missions[0] && profile === job.profiles[0] ? gen : genLevel(osm.get(job.place.name)!, job.place, job.seed);
-        const { metrics } = runBot({ level, grid, mission, profile, maxMinutes: job.maxMinutes });
+        const { metrics } = runBot({ level, grid, mission, profile, maxMinutes: job.maxMinutes, difficulty: job.difficulty });
         rows.push(toRow(job, level, mission, profile, metrics));
       }
     } catch (e) {
@@ -121,6 +123,8 @@ if (isMainThread) {
   const runs = Number(arg("runs") ?? 20);
   const threads = Number(arg("threads") ?? Math.max(1, cpus().length - 1));
   const maxMinutes = Number(arg("max-minutes") ?? tuning.playtest.maxMissionMinutes);
+  const difficulty = arg("difficulty") ?? "normal";
+  if (!isDifficulty(difficulty)) throw new Error(`--difficulty must be one of ${DIFFICULTIES.join(", ")}`);
   const list = <T extends string>(v: string | undefined, all: readonly T[]) => (!v || v === "all" ? [...all] : (v.split(",") as T[]).filter((x) => all.includes(x)));
   const profiles = list(arg("profiles"), BOT_PROFILES);
   const missions = list(arg("missions"), MISSION_TYPES);
@@ -140,7 +144,7 @@ if (isMainThread) {
   // fetch missing places up front (politely, in this thread) so workers only read the cache
   for (const p of places) if (!p.fixture) { try { await loadOsm(p); } catch (e) { console.warn(`${p.name}: ${(e as Error).message.slice(0, 100)}`); } }
 
-  const jobsFor = (n: number) => places.flatMap((place) => Array.from({ length: n }, (_, i) => ({ place, seed: i + 1, missions, profiles, maxMinutes })));
+  const jobsFor = (n: number) => places.flatMap((place) => Array.from({ length: n }, (_, i) => ({ place, seed: i + 1, missions, profiles, maxMinutes, difficulty })));
   mkdirSync(out, { recursive: true });
 
   if (arg("param")) {
@@ -189,13 +193,13 @@ if (isMainThread) {
     for (const pk of picks) {
       const p = places.find((x) => x.name === pk.row.place)!;
       const { level, grid } = genLevel(await loadOsm(p), p, pk.row.seed);
-      const { sim, metrics } = runBot({ level, grid, mission: pk.row.mission, profile: pk.row.profile, maxMinutes });
+      const { sim, metrics } = runBot({ level, grid, mission: pk.row.mission, profile: pk.row.profile, maxMinutes, difficulty });
       const rep = makeReplay(sim, levelRef(p, pk.row.seed), { profile: pk.row.profile, result: { success: metrics.success, timeSeconds: metrics.timeSeconds, reason: metrics.reason } });
       pk.file = `replays/${pk.id}.json`;
       writeFileSync(join(out, pk.file), JSON.stringify(rep));
     }
     const meta = {
-      generated: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), runsPerLevel: runs, threads, maxMinutes, overrides,
+      generated: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), runsPerLevel: runs, threads, maxMinutes, difficulty, overrides,
       places: places.map((p) => ({ name: p.name, fixture: !!p.fixture, lat: p.lat, lon: p.lon })), profiles, missions,
       targets: tuning.playtest,
     };

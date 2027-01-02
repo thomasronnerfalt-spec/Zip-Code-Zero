@@ -1,4 +1,5 @@
 import { BLOCK_SIGHT, type Grid } from "../mapgen/grid";
+import { difficultyMods, type Difficulty } from "./difficulty";
 import { lineOfSight, raycast } from "../mapgen/pathfind";
 import { mulberry32, type Rng } from "../mapgen/rng";
 import type { Level } from "../mapgen/types";
@@ -57,15 +58,17 @@ export class GameSession {
   private pending: GameEvent[] = [];
   private noises: Noise[] = [];
 
-  constructor(readonly level: Level, readonly grid: Grid, readonly seed: number = level.meta.seed, missionType: MissionType = "beacon") {
+  constructor(readonly level: Level, readonly grid: Grid, readonly seed: number = level.meta.seed, missionType: MissionType = "beacon", readonly difficulty: Difficulty = "normal") {
+    const mods = difficultyMods(difficulty);
     this.rng = mulberry32(seed * 7919 + 17);
     const sp = level.spawns.player, ob = level.spawns.objective;
     this.squad = new Squad(grid, sp, Math.atan2(ob[0] - sp[0], ob[1] - sp[1]), this.rng);
     this.squad.budget = this.budget;
     this.aliens = spawnAliens(level, grid, this.rng);
-    this.director = new AlienDirector(grid, this.aliens, this.rng, this.budget);
+    this.director = new AlienDirector(grid, this.aliens, this.rng, this.budget, mods);
     const plan = planMission(level, missionType);
     if (missionType === "hold") this.aliens.push(...makeWaveAliens(plan.waveSpawns, this.aliens.length));
+    for (const a of this.aliens) a.hp = a.maxHp = Math.round(a.maxHp * mods.alienHp);
     this.mission = new Mission(plan);
     this.distractions = { hawk: TH.distractionsPerSoldier, brick: TH.distractionsPerSoldier, ghost: TH.distractionsPerSoldier };
   }

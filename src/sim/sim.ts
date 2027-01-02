@@ -5,6 +5,7 @@
 //  - a command log, so a run = level + seed + mission + commands, and replaying it gives the identical game.
 // No Three.js, no DOM, no wall clock, no Math.random.
 import type { Grid } from "../mapgen/grid";
+import type { Difficulty } from "../game/difficulty";
 import type { Level } from "../mapgen/types";
 import type { MissionType } from "../game/missions";
 import { GameSession, type GameEvent, type GameInput, type ThrowKind } from "../game/session";
@@ -56,6 +57,8 @@ export interface SimOptions {
   seed?: number;
   /** Keep a command log (default true). */
   record?: boolean;
+  /** Player-picked difficulty (default normal). */
+  difficulty?: Difficulty;
 }
 
 export class Sim {
@@ -67,7 +70,7 @@ export class Sim {
   private readonly record: boolean;
 
   constructor(readonly level: Level, readonly grid: Grid, opts: SimOptions = {}) {
-    this.game = new GameSession(level, grid, opts.seed ?? level.meta.seed, opts.mission ?? "beacon");
+    this.game = new GameSession(level, grid, opts.seed ?? level.meta.seed, opts.mission ?? "beacon", opts.difficulty ?? "normal");
     this.record = opts.record ?? true;
   }
 

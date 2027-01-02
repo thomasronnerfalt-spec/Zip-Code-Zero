@@ -1,4 +1,5 @@
 import { makeTerrain, type Relief } from "./mapgen/elevation";
+import { isDifficulty, type Difficulty } from "./game/difficulty";
 import { ROAD } from "./mapgen/grid";
 import { loadRelief } from "./platform/terrainLoader";
 import "./ui/style.css";
@@ -100,6 +101,7 @@ type DebugInfo = {
   /** Dev hook: static scene budget (meshes ≈ draw calls before culling, triangles incl. instances). */
   /** Lighting mood of the current level (render only). */
   mood?: string;
+  difficulty?: string;
   sceneBudget?: () => { meshes: number; triangles: number; instances: number };
   /** Dev hook: a walkable point on the bank next to water (for water screenshots), or null. */
   waterSpot?: () => { x: number; z: number } | null;
@@ -156,6 +158,11 @@ let missionView: MissionView | null = null;
 // realism enrichment: ?enrich=0 shows the plain level (for side-by-side checks); ?enrichBase=… points at another copy
 const enrichOn = new URLSearchParams(location.search).get("enrich") !== "0";
 const enrichBase = new URLSearchParams(location.search).get("enrichBase") ?? ENRICH_BASE;
+/** Difficulty picked on the start screen or in the link (?diff=); remembered between visits. */
+let difficulty: Difficulty = (() => {
+  const d = new URLSearchParams(location.search).get("diff") ?? (() => { try { return localStorage.getItem("zcz.difficulty"); } catch { return null; } })();
+  return isDifficulty(d) ? d : "normal";
+})();
 let missionChoice: string = (() => { const m = new URLSearchParams(location.search).get("mission"); return isMissionType(m) ? m : "auto"; })();
 let closeEnd: (() => void) | null = null;
 /** M11: the campaign (localStorage) and the tile the current level counts for (null = free play). */
@@ -165,7 +172,7 @@ let paused = false;
 let endIn = -1; // seconds until the end screen shows (lets the last effects play)
 /** What is on screen now – for Retry and the share link. */
 type TerrainRelief = Pick<Relief, "stepM" | "heights" | "reliefM">;
-let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number; mission: MissionType; ref: Replay["level"]; relief?: TerrainRelief; enrichment?: Enrichment } | null = null;
+let current: { data: OverpassResponse; o: { lat: number; lon: number; sizeM: number; name: string }; seed: number; mission: MissionType; difficulty: Difficulty; ref: Replay["level"]; relief?: TerrainRelief; enrichment?: Enrichment } | null = null;
 const world = new Group();
 const keys = new Set<string>();
 let firing = false;
@@ -344,6 +351,7 @@ function shareLink(): string {
     u.searchParams.set("size", String(o.sizeM));
     u.searchParams.set("seed", String(seed));
     u.searchParams.set("mission", current.mission);
+    if (current.difficulty !== "normal") u.searchParams.set("diff", current.difficulty);
     u.searchParams.set("name", o.name.replace(/^Fixture: /, ""));
   }
   return u.toString();
@@ -428,6 +436,8 @@ function showGlobe() {
     playFixture: (n) => loadFixture(n),
     mission: missionChoice,
     setMission: (v) => { missionChoice = v; },
+    difficulty,
+    setDifficulty: (v) => { if (isDifficulty(v)) { difficulty = v; try { localStorage.setItem("zcz.difficulty", v); } catch { /* private mode */ } } },
     ...(campaign ? { campaign: { label: `Campaign: ${campaign.homeName} – ${campaign.freed.length} tile${campaign.freed.length === 1 ? "" : "s"} freed ▸ map`, open: openCampaignMap } } : {}),
   });
 }
@@ -581,7 +591,8 @@ function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief
   const type: MissionType = pendingReplay?.mission ?? mission ?? (isMissionType(missionChoice) ? missionChoice : autoMission(gen.level));
   const fixture = /^Fixture: (.*)$/.exec(o.name)?.[1];
   const ref: Replay["level"] = fixture ? { fixture, seed } : { lat: o.lat, lon: o.lon, sizeM: o.sizeM, name: o.name, seed };
-  current = { data, o, seed, mission: type, ref, ...(relief ? { relief } : {}), ...(enrichment ? { enrichment } : {}) };
+  const diff: Difficulty = pendingReplay ? pendingReplay.difficulty ?? "normal" : difficulty;
+  current = { data, o, seed, mission: type, difficulty: diff, ref, ...(relief ? { relief } : {}), ...(enrichment ? { enrichment } : {}) };
   if (enrichment) gen.level.enrichment = enrichment;
   debug.green = enrichment?.green;
   debug.enriched = enrichment ? gen.level.buildings.filter((b) => (enrichment.buildings[b.id]?.confidence ?? 0) >= MIN_CONFIDENCE).length : 0;
@@ -601,6 +612,7 @@ function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief
   view = buildLevelView(level, gen.grid, stage.renderer);
   stage.setMood(pickMood(current?.seed ?? 1, level.meta.lat, level.meta.lon, new URLSearchParams(location.search).get("mood")));
   debug.mood = stage.mood.id;
+  debug.difficulty = diff;
   const ground = view.ground;
   if (pendingReplay) {
     replayPlayer = new ReplayPlayer(level, gen.grid, pendingReplay);
@@ -609,7 +621,7 @@ function prepareLevel(data: OverpassResponse, o: LevelOpts, seed: number, relief
     replaySpeed = 1;
     replayAcc = 0;
   } else {
-    sim = new Sim(level, gen.grid, { mission: type });
+    sim = new Sim(level, gen.grid, { mission: type, difficulty: diff });
   }
   game = sim.game;
   view.showBeacon(type === "beacon");

@@ -382,7 +382,23 @@ test("G lineup page renders the new characters for review", async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test("Difficulty: the start screen picker is used, remembered and shared", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("./");
+  await expect(page.locator("select[name=difficulty]")).toHaveValue("normal");
+  await page.locator("select[name=difficulty]").selectOption("hard");
+  await page.getByText("Dev menu").click();
+  await page.locator(`[data-fixture="suburb"]`).click();
+  await page.waitForFunction(() => window.__zcz?.state === "playing", null, { timeout: 30_000 });
+  expect(await page.evaluate(() => window.__zcz.difficulty)).toBe("hard");
+  expect(await page.evaluate(() => window.__zcz.shareLink!())).toContain("diff=hard");
+  await page.goto("./");
+  await expect(page.locator("select[name=difficulty]")).toHaveValue("hard"); // remembered
+  expect(errors).toEqual([]);
+});
+
 test("M10 missions: the picker starts each mission type with its own objects and objective", async ({ page }) => {
+  test.setTimeout(120_000); // four level loads in a row on software GL
   const errors = collectErrors(page);
   const seen: Record<string, string> = {};
   for (const type of ["rescue", "spire", "hold", "steal"]) {

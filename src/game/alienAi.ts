@@ -1,4 +1,5 @@
 import { BLOCK_SIGHT, COVER, type Grid } from "../mapgen/grid";
+import { difficultyMods, type DifficultyMods } from "./difficulty";
 import { lineOfSight, raycast } from "../mapgen/pathfind";
 import type { Rng } from "../mapgen/rng";
 import { alienDef, type Alien } from "./aliens";
@@ -28,7 +29,7 @@ const dist = (a: P, b: P) => Math.hypot(b.x - a.x, b.z - a.z);
  * Vision is a cone (wider/longer when alerted) plus a small all-round radius, blocked by buildings; crouching
  * behind low cover hides you completely. Exported for tests and the vision-cone renderer.
  */
-export function detectionRate(grid: Grid, a: Alien, s: Soldier): number {
+export function detectionRate(grid: Grid, a: Alien, s: Soldier, mult = 1): number {
   if (!a.alive || !s.alive) return 0;
   const def = alienDef(a.kind);
   const alerted = a.state === "alert";
@@ -49,7 +50,7 @@ export function detectionRate(grid: Grid, a: Alien, s: Soldier): number {
   const centre = inCone ? 1.4 - 0.8 * (diff / half) : 0.35;
   const posture = s.crouched ? T.crouchFactor : 1;
   const motion = s.moving ? T.movingFactor : T.stillFactor;
-  return T.detectRate * (0.35 + 1.3 * prox) * centre * posture * motion;
+  return T.detectRate * mult * (0.35 + 1.3 * prox) * centre * posture * motion;
 }
 
 /** Runs every alien's perception and state machine: patrol → suspicious → alert → search → patrol. */
@@ -59,6 +60,7 @@ export class AlienDirector {
     readonly aliens: Alien[],
     private readonly rng: Rng,
     private readonly budget?: PathBudget,
+    private readonly mods: DifficultyMods = difficultyMods("normal"),
   ) {}
 
   update(dt: number, squad: Squad, noises: Noise[]): AlienEvent[] {
@@ -73,7 +75,7 @@ export class AlienDirector {
       // ---- perception ----
       let seen: Soldier | null = null, best = 0;
       for (const s of squad.members) {
-        const r = detectionRate(this.grid, a, s);
+        const r = detectionRate(this.grid, a, s, this.mods.detect);
         if (r > best) { best = r; seen = s; }
       }
       if (seen) {
@@ -248,14 +250,14 @@ export class AlienDirector {
     }
     const hit = this.rng() < chance;
     const miss = hit ? { x: 0, z: 0 } : { x: (this.rng() - 0.5) * 3, z: (this.rng() - 0.5) * 3 };
-    if (hit) squad.damage(squad.members.indexOf(s), def.damage);
+    if (hit) squad.damage(squad.members.indexOf(s), def.damage * this.mods.alienDamage);
     events.push({ type: "shot", alienId: a.id, from: { ...a.pos }, to: { x: s.pos.x + miss.x, z: s.pos.z + miss.z }, hit });
   }
 
   private smash(a: Alien, s: Soldier, squad: Squad, events: AlienEvent[]) {
     const def = alienDef(a.kind);
     a.cooldown = def.attackInterval;
-    squad.damage(squad.members.indexOf(s), def.damage);
+    squad.damage(squad.members.indexOf(s), def.damage * this.mods.alienDamage);
     events.push({ type: "smash", alienId: a.id, at: { ...s.pos }, hit: true });
   }
 
